@@ -1,0 +1,77 @@
+@import 'tailwindcss';
+
+/* Direction artistique « Aurore », dosage « application » : dégradé dans la barre latérale seulement,
+   titres condensés réservés au titre de page, tableaux et chiffres sans décor. */
+@font-face { font-family: 'Geist'; src: url('./assets/fonts/Geist-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Roboto Condensed'; src: url('./assets/fonts/RobotoCondensed-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+
+@theme {
+  --font-sans: 'Geist', system-ui, sans-serif;
+  --font-title: 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  /* Remplacée au démarrage par la valeur de src/config/demo.ts (indigo) */
+  --color-primary: #4d3cdf;
+  --color-primary-dark: color-mix(in oklab, var(--color-primary) 82%, black);
+  --color-primary-soft: #edebff; /* violet-pale : sélection, statut neutre */
+  --color-accent: #6263fe; /* violet-vif : graphique, contour du focus */
+  --color-ink: #161618; /* encre */
+  --color-muted: #5f5d73; /* gris-doux */
+  --color-line: #e4e2f1; /* bordure */
+  --color-edge: #8583a0; /* bordure-champ */
+  --color-page: #f5f4fd; /* fond-app */
+  --color-tile: #f5f5f5; /* gris-carte */
+  --color-avatar: #c8bcfa; /* lavande-claire */
+  --color-night: #1e1973; /* nuit */
+  --color-good: #0a5f4a; /* menthe-texte */
+  --color-good-soft: #d8f5ec;
+  --color-warn: #96300d; /* orange-texte */
+  --color-warn-soft: #fee5db;
+  /* Absent d'Aurore : rouge ajouté pour le statut « faible » et les erreurs, tiré vers le rose pour rester distinct de l'orange. */
+  --color-bad: #a80f3a;
+  --color-bad-soft: #ffdce6;
+  --shadow-float: 0 12px 32px rgb(62 36 208 / 0.14); /* ombre-carte : éléments flottants seulement */
+}
+
+@layer base {
+  body { background: white; color: var(--color-ink); font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+  h1, h2, h3 { text-wrap: balance; }
+  button, select, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  ::placeholder { color: var(--color-muted); opacity: 1; }
+  :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+  dialog::backdrop { background: rgb(30 25 115 / 0.45); }
+}
+
+@layer components {
+  /* Le dégradé suit la fenêtre, pas la page : il reste entier quand le contenu défile. */
+  .app-bar {
+    background:
+      radial-gradient(300px 38% at 108px 88%, rgb(244 199 254) 0%, rgb(173 116 253 / 0.9) 38%, rgb(98 99 254 / 0.45) 70%, rgb(63 27 240 / 0) 100%),
+      radial-gradient(240px 34% at 0% 0%, rgb(57 105 241 / 0.75) 0%, rgb(57 105 241 / 0) 100%),
+      linear-gradient(180deg, #2a1fae 0%, #3a1fd6 55%, #4a32ea 100%) #3a1fd6;
+  }
+  @media (width >= 64rem) { .app-bar { background-attachment: fixed; } }
+  @media (width < 64rem) { .app-bar { background: linear-gradient(180deg, #2a1fae 0, #3a1fd6 120px); } }
+  .app-bar header :focus-visible { outline-color: white; }
+  .app-bar header select:focus-visible, .app-bar header .account :focus-visible { outline-color: var(--color-accent); }
+
+  .page-title { font: 800 32px/1 var(--font-title); letter-spacing: -0.03em; text-transform: uppercase; }
+  .figure { font-size: 24px; line-height: 1.1; font-weight: 600; letter-spacing: -0.03em; }
+
+  .field { @apply min-h-11 w-full rounded-xl border border-edge bg-white px-3.5 text-base text-ink; }
+  select.field {
+    @apply appearance-none pr-10;
+    background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%235f5d73' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center;
+  }
+  .field[aria-invalid='true'] { @apply border-2 border-bad; }
+  .table-base { @apply w-full border-collapse text-left text-sm; }
+  .table-base th { @apply border-b border-line px-3 py-2.5 text-[13px] font-medium text-muted; }
+  .table-base td { @apply h-14 border-b border-line px-3 py-1.5; }
+  @media (hover: hover) { .table-base tbody tr:hover { background: var(--color-page); } }
+  .table-base .num { @apply text-right whitespace-nowrap; }
+}
+
+@media print {
+  @page { margin: 14mm; }
+  .app-bar { background: none; }
+  .table-base td { height: auto; }
+}

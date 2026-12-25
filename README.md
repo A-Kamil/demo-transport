@@ -1,0 +1,34 @@
+# Démo : pilotage des livraisons
+
+Démo front uniquement : aucun serveur, aucune connexion, aucune donnée réelle. Tout reste dans le navigateur.
+
+```bash
+npm install
+npm run dev      # lancer la démo
+npm test         # règles de calcul
+npm run build    # contrôle des types, puis version à héberger dans dist/
+```
+
+- **Noms, couleur, tarifs d'exemple, date figée** : `src/config/demo.ts`, puis « Réinitialiser la démo ».
+- **Apparence** : direction artistique « Aurore », jetons dans `src/index.css`, composants dans `src/components/ui.tsx`. Changer la couleur dans `demo.ts` change les boutons et les liens ; le dégradé, les fonds violets et le graphique se changent dans `src/index.css`.
+  - Écarts avec Aurore : un rouge ajouté pour « faible » et les erreurs ; barre latérale à partir de 1024 px au lieu de 800 px.
+  - Écart avec la spec : un dégradé, dans la barre de menu seulement.
+  - Polices Geist et Roboto Condensed servies en local, licence SIL OFL jointe dans `src/assets/fonts/`.
+- **Règles de calcul** : `src/domain/`, sans React. Montants en centimes entiers.
+- **Écrans** : `src/pages/`. **État et enregistrement local** : `src/state/store.ts`.
+
+## Choix faits, à valider
+
+- L'historique s'arrête **hier**. Le fichier d'exemple porte sur aujourd'hui : l'import remplit la journée en direct.
+- Tarifs, objectif de 20 livraisons et TVA à 20 % sont des **hypothèses**.
+- Un prix saisi pour une livraison hors grille est repris tel quel, sans majoration.
+- Une nouvelle grille tarifaire ne peut pas commencer dans le passé. Si une grille commence déjà le même jour, elle est remplacée.
+- Un numéro de commande est unique par magasin : une commande déjà enregistrée ailleurs est refusée à l'import, tant que sa première saisie n'est pas supprimée dans le bilan du jour. Un magasin qui recommence sa numérotation chaque jour verrait donc ses imports refusés : à confirmer.
+- Si l'activité change après le calcul d'une facture, la démo le signale ; elle ne régularise pas une facture déjà payée.
+- Un jour se compare au même jour de la semaine précédente ; un mois entamé, au même nombre de jours du mois précédent.
+- Jours fériés : les 11 jours du cas général, sans les deux jours propres à l'Alsace-Moselle ([source officielle](https://www.service-public.gouv.fr/particuliers/vosdroits/F2405), lue le 25/12/2026).
+
+## Limites
+
+- Le sélecteur de profil illustre les rôles. Ce n'est **pas** un contrôle d'accès.
+- Les mentions obligatoires d'une facture n'ont pas été vérifiées : le document est marqué « sans valeur ».
