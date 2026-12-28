@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Avatar, Button, buttonClass, CountInput, cx, Empty, Field, Modal, Notice, PageHeader, Panel, RateBadge } from '../components/ui';
+import { Avatar, Button, buttonClass, CountInput, cx, DateStepper, Empty, Field, Modal, Notice, PageHeader, Panel, RateBadge } from '../components/ui';
 import { demo } from '../config/demo';
 import { lastActualDate, statKey, totals, whatsappReport, type DayStat } from '../domain/activity';
 import { addDays, formatDate, formatLong, holidayName } from '../domain/dates';
@@ -50,13 +50,11 @@ export default function Daily() {
       <Button variant="primary" disabled={!day.length} onClick={() => setReport(true)}>Rapport WhatsApp</Button>
     </PageHeader>
 
-    <div className="mb-4 flex flex-wrap items-center gap-2">
-      <Button onClick={() => go(addDays(date, -1))}>Jour précédent</Button>
-      <Button disabled={date >= today} onClick={() => go(addDays(date, 1))}>Jour suivant</Button>
+    <DateStepper title={<>{formatLong(date)}{holiday && `, férié (${holiday})`}</>} previous={{ label: 'Jour précédent', onClick: () => go(addDays(date, -1)) }}
+      next={{ label: 'Jour suivant', disabled: date >= today, onClick: () => go(addDays(date, 1)) }}>
       <input type="date" aria-label="Date du bilan" className="field w-auto" max={today} value={date} onChange={(e) => go(e.target.value)} />
-      <p className="px-2 text-lg font-semibold first-letter:uppercase">{formatLong(date)}{holiday && `, férié (${holiday})`}</p>
       {date !== last && <Button variant="quiet" onClick={() => go(last)}>Dernier jour saisi</Button>}
-    </div>
+    </DateStepper>
 
     <Panel>
       {!day.length ? (
@@ -141,7 +139,7 @@ function DriverDetail({ driver, store, date, onClose }: { driver: Driver; store:
       {target < 1 && <div className="mb-3"><Notice tone="bad">L'objectif doit être compris entre 1 et 99. L'ancien ({driver.dailyTarget}) est conservé.</Notice></div>}
       <p className="mb-3 text-sm text-muted">L'objectif s'applique à toutes les journées de ce livreur, passées comprises.</p>
 
-      {orders.length > 0 && <div className="overflow-x-auto"><table className="table-base">
+      {orders.length > 0 && <div className="overflow-x-auto"><table className="table-base max-sm:[&_td]:px-1 max-sm:[&_th]:px-1">
         <thead><tr><th>N° de commande</th><th className="num">Distance</th><th className="num">Colis</th><th>Préparée</th>{money && <th className="num">Prix HT</th>}</tr></thead>
         <tbody>{orders.map(({ line: l, price }) => (
           <tr key={l.id}><td>{l.orderNo}</td><td className="num">{km(l.distanceM ?? 0)}</td><td className="num">{l.parcels}</td><td>{l.prepared ? 'Oui' : 'Non'}</td>
@@ -150,7 +148,7 @@ function DriverDetail({ driver, store, date, onClose }: { driver: Driver; store:
 
       {slices.length > 0 && <>
         <div className="mb-3"><Notice>Saisie rapide par tranche : le détail de chaque commande n'est pas conservé.</Notice></div>
-        <div className="overflow-x-auto"><table className="table-base">
+        <div className="overflow-x-auto"><table className="table-base max-sm:[&_td]:px-1 max-sm:[&_th]:px-1">
           <thead><tr><th>Tranche</th><th className="num">Quantité</th>{money && <th className="num">Total HT</th>}</tr></thead>
           <tbody>{slices.map(({ line: l, price }) => (
             <tr key={l.id}><td>{l.band && l.parcelClass ? `Livraisons ${bandLabel(l.band)}, ${classLabel(l.parcelClass)}` : 'Commandes préparées'}</td><td className="num">{l.deliveries || l.prepared}</td>

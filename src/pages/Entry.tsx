@@ -11,11 +11,13 @@ import type { ActivityLine } from '../domain/types';
 import { today, update, useDemo } from '../state/store';
 
 type Mode = 'import' | 'tranche';
+/** Au téléphone, on compte sur le terrain : la saisie par tranche s'ouvre en premier. L'import reste à un toucher. */
+const DEFAULT_MODE: Mode = window.matchMedia('(width < 40rem)').matches ? 'tranche' : 'import';
 
 export default function Entry() {
   const state = useDemo();
   const [params, setParams] = useSearchParams();
-  const mode: Mode = params.get('mode') === 'tranche' ? 'tranche' : 'import';
+  const mode: Mode = params.get('mode') === 'tranche' ? 'tranche' : params.get('mode') === 'import' ? 'import' : DEFAULT_MODE;
   const asked = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.get('date') ?? '');
   const askedDate = asked && makeDate(Number(asked[1]), Number(asked[2]), Number(asked[3]));
   const [pending, setPending] = useState<ActivityLine[] | null>(null);
@@ -54,7 +56,7 @@ export default function Entry() {
   return <>
     <PageHeader title="Saisie de l'activité" intro="Deux façons de faire, au choix. Les deux alimentent les mêmes bilans et les mêmes factures." />
     <div className="mb-4">
-      <Segmented<Mode> label="Mode de saisie" value={mode} options={[{ id: 'import', label: 'Option 1 : import Excel' }, { id: 'tranche', label: 'Option 2 : saisie par tranche' }]}
+      <Segmented<Mode> label="Mode de saisie" value={mode} options={[{ id: 'import', label: 'Option 1 : import Excel', short: 'Import Excel' }, { id: 'tranche', label: 'Option 2 : saisie par tranche', short: 'Saisie par tranche' }]}
         onChange={(m) => setParams((p) => { p.set('mode', m); return p; }, { replace: true })} />
     </div>
     {/* Les deux options restent montées : changer d'onglet ne perd pas la saisie en cours. */}

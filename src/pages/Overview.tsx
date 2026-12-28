@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { RevenueChart } from '../components/RevenueChart';
-import { Badge, Button, buttonClass, PageHeader, Panel, RateBadge, Segmented } from '../components/ui';
+import { Badge, Button, buttonClass, DateStepper, PageHeader, Panel, RateBadge, Segmented } from '../components/ui';
 import {
   buildSeries, comparison, invoicesToIssue, lastActualDate, entriesToDo, periodOf, ratePercent, shiftAnchor, totals, unpricedLines, type Granularity,
 } from '../domain/activity';
@@ -61,21 +61,20 @@ export default function Overview() {
   return <>
     <PageHeader title="Vue globale">
       <Segmented label="Période" value={granularity} onChange={setGranularity} options={[{ id: 'jour', label: 'Jour' }, { id: 'semaine', label: 'Semaine' }, { id: 'mois', label: 'Mois' }]} />
-      <select aria-label="Magasin" className="field w-auto" value={storeId} onChange={(e) => setStoreId(e.target.value)}>
+      <select aria-label="Magasin" className="field sm:w-auto" value={storeId} onChange={(e) => setStoreId(e.target.value)}>
         <option value="">Tous les magasins</option>
         {state.stores.map((s) => <option key={s.id} value={s.id}>{s.name}{s.archived ? ' (archivé)' : ''}</option>)}
       </select>
     </PageHeader>
 
-    <div className="mb-4 flex flex-wrap items-center gap-2">
-      <Button onClick={() => setChosen(shiftAnchor(granularity, anchor, -1))}>Précédent</Button>
-      <Button onClick={() => setChosen(shiftAnchor(granularity, anchor, 1))}>Suivant</Button>
-      <p className="px-2 text-lg font-semibold first-letter:uppercase">{title}</p>
+    <DateStepper title={title} previous={{ label: 'Précédent', onClick: () => setChosen(shiftAnchor(granularity, anchor, -1)) }}
+      next={{ label: 'Suivant', onClick: () => setChosen(shiftAnchor(granularity, anchor, 1)) }}>
       {chosen && chosen !== last && <Button variant="quiet" onClick={() => setChosen(null)}>Revenir au dernier jour saisi</Button>}
-    </div>
+    </DateStepper>
 
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]">
-      <div className="min-w-0 space-y-4">
+      {/* Sous 1280 px, une seule colonne : « À traiter » passe juste après les chiffres clés. */}
+      <div className="min-w-0 max-xl:contents xl:space-y-4">
         <Panel className="border-0 p-0!">
           {future ? <p className="py-4 text-muted">Période à venir : rien n'est encore réalisé. La prévision est dans le graphique.</p> : <>
             <dl className="grid grid-cols-[repeat(auto-fit,minmax(145px,1fr))] gap-2">
@@ -87,25 +86,25 @@ export default function Overview() {
           </>}
         </Panel>
 
-        {!future && <div className="grid gap-4 md:grid-cols-3">
+        {!future && <div className="grid gap-4 max-xl:order-2 md:grid-cols-3">
           {stores.map((s) => {
             const t = sum(current, s.id), p = sum(previous, s.id);
             return (
               <Panel key={s.id}>
                 <h2 className="text-lg font-semibold">{s.name}</h2>
                 <p className="text-sm text-muted">{state.brands.find((b) => b.id === s.brandId)?.name}, payé par {clientName(s.clientId)}</p>
-                {t.rate === null ? <p className="mt-4 text-muted">Aucune saisie sur cette période.</p> : <>
+                {t.rate === null ? <p className="mt-4 text-muted">Aucune saisie sur cette période.</p> : <div className="max-md:grid max-md:grid-flow-col max-md:grid-cols-2 max-md:grid-rows-[auto_auto] max-md:items-center max-md:gap-x-3">
                   <p className="mt-3 figure">{formatInt(t.deliveries)} <span className="text-sm font-normal tracking-normal text-muted">livraisons</span></p>
                   <p className="text-sm"><Delta now={t.deliveries} before={p.deliveries} /></p>
-                  <p className="mt-2 text-xl font-semibold">{formatCents(t.revenueCents)} <span className="text-sm font-normal text-muted">HT</span></p>
-                  <p className="mt-3"><RateBadge rate={t.rate} /></p>
-                </>}
+                  <p className="mt-2 text-xl font-semibold max-md:mt-3">{formatCents(t.revenueCents)} <span className="text-sm font-normal text-muted">HT</span></p>
+                  <p className="mt-3 max-md:mt-1"><RateBadge rate={t.rate} /></p>
+                </div>}
               </Panel>
             );
           })}
         </div>}
 
-        <Panel title="Chiffre d'affaires par jour">
+        <Panel className="max-xl:order-2" title="Chiffre d'affaires par jour">
           <p className="mb-3 text-muted">
             {granularity === 'jour' && `Du ${formatDate(chartPeriod.from)} au ${formatDate(chartPeriod.to)}. `}
             Réalisé <strong className="text-ink">{formatCents(done)}</strong>{planned > 0 && <>, prévu <strong className="text-ink">{formatCents(planned)}</strong></>}
@@ -114,7 +113,7 @@ export default function Overview() {
         </Panel>
       </div>
 
-      <Panel title="À traiter" className="self-start border-0 bg-page!">
+      <Panel title="À traiter" className="self-start border-0 bg-page! max-xl:order-1 max-xl:w-full">
         {!todo && !missing.length && !unpriced.length && !toIssue.length && !toCorrect.length ? <p className="text-muted">Tout est à jour.</p> : (
           <div className="space-y-5">
             {todo > 0 && <div>
@@ -124,7 +123,7 @@ export default function Overview() {
             {missing.length > 0 && <div>
               <p className="font-semibold"><Badge tone="warn" dot={false}>{missing.length}</Badge> saisie{missing.length > 1 && 's'} oubliée{missing.length > 1 && 's'}</p>
               <ul className="mt-2 space-y-1 text-sm">{(showAll ? missing : missing.slice(0, 5)).map((m) => (
-                <li key={m.date + m.driver.id}><Link className="text-primary underline underline-offset-4" to={`/saisie?mode=tranche&date=${m.date}&livreur=${m.driver.id}`}>{formatDate(m.date)}, {m.driver.name}</Link></li>))}</ul>
+                <li key={m.date + m.driver.id}><Link className="text-primary underline underline-offset-4 max-lg:inline-flex max-lg:min-h-11 max-lg:items-center" to={`/saisie?mode=tranche&date=${m.date}&livreur=${m.driver.id}`}>{formatDate(m.date)}, {m.driver.name}</Link></li>))}</ul>
               {!showAll && missing.length > 5 && <Button variant="quiet" className="px-0" onClick={() => setShowAll(true)}>Voir les {missing.length} saisies manquantes</Button>}
             </div>}
             {unpriced.length > 0 && <div>

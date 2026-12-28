@@ -28,6 +28,12 @@ npm run build    # contrôle des types, puis version à héberger dans dist/
 - Un jour se compare au même jour de la semaine précédente ; un mois entamé, au même nombre de jours du mois précédent.
 - Jours fériés : les 11 jours du cas général, sans les deux jours propres à l'Alsace-Moselle ([source officielle](https://www.service-public.gouv.fr/particuliers/vosdroits/F2405), lue le 25/12/2026).
 
+## Téléphone et tablette
+
+- Sous 1024 px, le menu passe en bas : cinq cases au plus, le reste dans « Plus ».
+- Sous 640 px : fenêtres en feuille depuis le bas, planning un jour à la fois, saisie par tranche ouverte en premier.
+- Le site peut s'ajouter à l'écran d'accueil (`public/manifest.webmanifest`). Il a besoin du réseau pour s'ouvrir.
+
 ## Limites
 
 - Le sélecteur de profil illustre les rôles. Ce n'est **pas** un contrôle d'accès.

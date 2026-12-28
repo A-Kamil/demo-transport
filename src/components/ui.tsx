@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { activityLevel, LEVEL_LABEL, ratePercent } from '../domain/activity';
 import { centsToInput, parseEuros } from '../domain/money';
+import { Icon } from './icons';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -63,30 +64,47 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 /** Choix exclusif entre quelques options (période, onglets). */
-export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; short?: string }[]; onChange: (v: T) => void }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex flex-wrap gap-0.5 rounded-2xl border border-line bg-white p-1">
+    <div role="group" aria-label={label} className="inline-flex flex-wrap gap-0.5 rounded-2xl border border-line bg-white p-1 max-sm:flex max-sm:w-full">
       {options.map((o) => (
         <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => onChange(o.id)}
-          className={cx('min-h-11 rounded-xl px-4 text-sm font-medium', o.id === value ? 'bg-primary-soft text-primary inset-ring inset-ring-primary' : 'text-ink hover:bg-page')}>{o.label}</button>
+          className={cx('min-h-11 rounded-xl px-4 text-sm font-medium max-sm:grow max-sm:px-2', o.id === value ? 'bg-primary-soft text-primary inset-ring inset-ring-primary' : 'text-ink hover:bg-page')}>{o.short ? <><span className="sm:hidden">{o.short}</span><span className="max-sm:hidden">{o.label}</span></> : o.label}</button>
       ))}
     </div>
   );
 }
 
+/** Avancer ou reculer dans le temps. Au téléphone : une seule ligne, une flèche de chaque côté de la date. */
+export function DateStepper({ title, previous, next, children }: { title: ReactNode; previous: StepProps; next: StepProps; children?: ReactNode }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-[2.75rem_minmax(0,1fr)_2.75rem]">
+      <Step icon="previous" {...previous} />
+      <Step icon="next" className="max-sm:order-2" {...next} />
+      <p className="px-2 text-lg font-semibold first-letter:uppercase max-sm:order-1 max-sm:px-0 max-sm:text-center max-sm:text-base max-sm:leading-tight">{title}</p>
+      {children && <div className="flex flex-wrap items-center gap-2 empty:hidden max-sm:order-3 max-sm:col-span-3 max-sm:justify-center">{children}</div>}
+    </div>
+  );
+}
+type StepProps = { label: string; onClick: () => void; disabled?: boolean };
+function Step({ icon, label, className, ...p }: StepProps & { icon: 'previous' | 'next'; className?: string }) {
+  return <Button className={cx('max-sm:px-0', className)} {...p}><span className="sm:hidden"><Icon name={icon} /></span><span className="max-sm:sr-only">{label}</span></Button>;
+}
+
+/** Fenêtre au centre sur ordinateur, feuille qui part du bas au téléphone : les boutons restent sous le pouce. */
 export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
   return (
     <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}
-      className={cx('m-auto max-h-[90dvh] w-[calc(100%-2rem)] flex-col rounded-[28px] bg-white p-0 shadow-float text-ink open:flex', wide ? 'max-w-3xl' : 'max-w-lg')}>
-      <div className="flex items-center justify-between gap-3 border-b border-line px-6 py-3">
+      className={cx('m-auto max-h-[90dvh] w-[calc(100%-2rem)] flex-col rounded-[28px] bg-white p-0 shadow-float text-ink open:flex max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none', wide ? 'max-w-3xl' : 'max-w-lg')}>
+      <div className="flex items-center justify-between gap-3 border-b border-line px-6 py-3 max-sm:px-4">
         <h2 id={id} className="text-lg font-semibold tracking-tight">{title}</h2>
         <Button variant="quiet" onClick={onClose}>Fermer</Button>
       </div>
-      <div className="min-h-0 overflow-y-auto px-6 py-4">{children}</div>
-      {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-6 py-4">{footer}</div>}
+      <div className="min-h-0 overflow-y-auto overscroll-contain px-6 py-4 max-sm:px-4 max-sm:last:pb-[calc(1rem+env(safe-area-inset-bottom))]">{children}</div>
+      {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-6 py-4 max-sm:px-4 max-sm:pt-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:*:grow">{footer}</div>}
     </dialog>
   );
 }
@@ -98,7 +116,7 @@ export function InfoTip({ label, children }: { label: string; children: ReactNod
   return (
     <span className="relative inline-block" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
       <button type="button" aria-expanded={open} aria-describedby={open ? id : undefined} onClick={() => setOpen(true)} onBlur={() => setOpen(false)}
-        onKeyDown={(e) => e.key === 'Escape' && setOpen(false)} className="min-h-8 text-sm font-semibold text-primary underline decoration-dotted underline-offset-4">{label}</button>
+        onKeyDown={(e) => e.key === 'Escape' && setOpen(false)} className="min-h-8 text-sm font-semibold text-primary underline decoration-dotted max-sm:min-h-11 underline-offset-4">{label}</button>
       {open && <span id={id} role="tooltip" className="absolute top-full right-0 z-20 w-72 max-w-[80vw] rounded-xl bg-ink p-3 text-sm font-normal text-white">{children}</span>}
     </span>
   );

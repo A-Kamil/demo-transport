@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, Empty, Field, Modal, Notice, PageHeader, Panel } from '../components/ui';
+import { Badge, Button, cx, DateStepper, Empty, Field, Modal, Notice, PageHeader, Panel } from '../components/ui';
 import { demo } from '../config/demo';
 import { addDays, formatDate, formatLong, formatShort, holidayName, range, WEEKDAYS, weekday, weekStart } from '../domain/dates';
 import { checkShift, uncovered } from '../domain/operations';
@@ -23,6 +23,8 @@ function hoursSummary(hours: Store['hours']): string {
 export default function Planning() {
   const state = useDemo();
   const [monday, setMonday] = useState(weekStart(today));
+  /** Au téléphone, un seul jour à la fois (0 = lundi). */
+  const [shownDay, setShownDay] = useState(weekday(today));
   const [editing, setEditing] = useState<{ shift: Shift; isNew: boolean } | null>(null);
   const [hoursOf, setHoursOf] = useState<Store | null>(null);
 
@@ -43,14 +45,22 @@ export default function Planning() {
   });
 
   return <>
-    <PageHeader title="Planning">
-      <Button onClick={() => setMonday(addDays(monday, -7))}>Semaine précédente</Button>
-      <Button onClick={() => setMonday(addDays(monday, 7))}>Semaine suivante</Button>
-    </PageHeader>
-    <div className="mb-4 flex flex-wrap items-center gap-2">
-      <p className="text-lg font-semibold">Du {formatDate(monday)} au {formatDate(days[6])}</p>
-      {monday !== weekStart(today) && <Button variant="quiet" onClick={() => setMonday(weekStart(today))}>Cette semaine</Button>}
-    </div>
+    <PageHeader title="Planning" />
+    <DateStepper title={<>Du {formatDate(monday)} au {formatDate(days[6])}</>} previous={{ label: 'Semaine précédente', onClick: () => setMonday(addDays(monday, -7)) }}
+      next={{ label: 'Semaine suivante', onClick: () => setMonday(addDays(monday, 7)) }}>
+      {monday !== weekStart(today) && <Button variant="quiet" onClick={() => { setMonday(weekStart(today)); setShownDay(weekday(today)); }}>Cette semaine</Button>}
+    </DateStepper>
+
+    {stores.length > 0 && <div role="group" aria-label="Jour affiché" className="sticky top-0 z-10 -mx-4 mb-4 grid grid-cols-7 gap-1 bg-white px-4 py-2 sm:hidden">
+      {days.map((date, i) => {
+        const gap = stores.some((s) => uncovered(s.hours[i], week.filter((x) => x.storeId === s.id && x.date === date)).length > 0);
+        return <button key={date} type="button" aria-pressed={i === shownDay} aria-label={`${formatLong(date)}${gap ? ', personne prévu sur une partie de la journée' : ''}`} onClick={() => setShownDay(i)}
+          className={cx('relative flex min-h-13 flex-col items-center justify-center rounded-xl text-[13px]', i === shownDay ? 'bg-primary text-white' : date === today ? 'bg-primary-soft text-primary' : 'bg-page text-ink')}>
+          <span className="first-letter:uppercase">{WEEKDAYS[i].slice(0, 3)}</span><span className="text-base leading-tight font-semibold">{Number(date.slice(8))}</span>
+          {gap && <span className="absolute top-1 right-1 size-2.5 rounded-full border-2 border-white bg-warn" />}
+        </button>;
+      })}
+    </div>}
 
     {!stores.length && <Panel><Empty title="Aucun magasin actif" /></Panel>}
     {stores.length > 0 && isEmpty && <div className="mb-4"><Panel><Empty title="Aucun créneau prévu cette semaine">
@@ -103,7 +113,7 @@ export default function Planning() {
             <ul className="divide-y divide-line xl:hidden">
               {days.map((date) => {
                 const cell = own.filter((s) => s.date === date).sort((a, b) => a.start.localeCompare(b.start));
-                return <li key={date} className="py-3">
+                return <li key={date} className={cx('py-3', weekday(date) !== shownDay && 'max-sm:hidden')}>
                   <div className="mb-1 flex items-center justify-between gap-2"><p className="font-semibold first-letter:uppercase">{heading(date)}</p>
                     <Button variant="quiet" aria-label={`Ajouter un créneau, ${formatLong(date)}`} onClick={() => add(store.id, date)}>Ajouter</Button></div>
                   <div className="space-y-1">{cell.length ? cell.map((s) => shiftButton(s, true)) : <p className="text-muted">{store.hours[weekday(date)] ? 'Aucun livreur prévu' : 'Fermé'}</p>}</div>

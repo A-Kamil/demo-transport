@@ -43,7 +43,7 @@ export function QuickPanel({ initialDate, initialDriverId, onSubmit }: { initial
   return (
     <Panel title="Saisie rapide par tranche">
       <p className="mb-4 text-muted">Dans ce mode, le détail de chaque commande n'est pas conservé.</p>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 max-sm:gap-3 max-sm:*:first:col-span-2 sm:grid-cols-3">
         <Field label="Date"><input type="date" className="field" max={today} value={entry.date} onChange={(e) => change({ date: e.target.value })} /></Field>
         <Field label="Magasin">
           <select className="field" value={entry.storeId} onChange={(e) => {
@@ -78,9 +78,10 @@ export function QuickPanel({ initialDate, initialDriverId, onSubmit }: { initial
             <span className="font-semibold">Commandes préparées</span>
             <CountInput className="max-w-28 text-xl! font-semibold" label="Commandes préparées" value={entry.prepared} onChange={(prepared) => change({ prepared })} />
           </div>
+          <Button variant="quiet" className="mt-2 px-3 sm:hidden" onClick={() => change({ quantities: {}, prepared: 0 })}>Vider le tableau</Button>
         </div>
 
-        <div className="self-start rounded-3xl bg-page p-5" aria-live="polite">
+        <div className="self-start max-sm:w-full rounded-3xl bg-page p-5" aria-live="polite">
           <p className="text-sm text-muted">Total des livraisons</p>
           <p className="figure">{formatInt(deliveries)}</p>
           {money && <>
@@ -96,9 +97,11 @@ export function QuickPanel({ initialDate, initialDriverId, onSubmit }: { initial
       </div>
 
       {error && <div className="mt-4"><Notice tone="bad">{error}</Notice></div>}
-      <div className="mt-5 flex flex-wrap gap-2">
-        <Button variant="primary" onClick={submit}>Enregistrer la saisie</Button>
-        <Button onClick={() => change({ quantities: {}, prepared: 0 })}>Vider le tableau</Button>
+      {/* Au téléphone, le total et l'enregistrement restent visibles au-dessus du menu pendant la saisie. */}
+      <div className="mt-5 flex flex-wrap items-center gap-2 max-sm:sticky max-sm:bottom-(--menu-bas) max-sm:-mx-4 max-sm:-mb-4 max-sm:rounded-b-3xl max-sm:border-t max-sm:border-line max-sm:bg-white max-sm:px-4 max-sm:py-3">
+        <p className="mr-auto leading-tight sm:hidden" aria-hidden="true"><span className="block font-semibold">{formatInt(deliveries)} livraison{deliveries > 1 && 's'}</span>{money && store && <span className="text-muted">{formatCents(total)} HT</span>}</p>
+        <Button variant="primary" onClick={submit}>Enregistrer<span className="max-sm:sr-only"> la saisie</span></Button>
+        <Button className="max-sm:hidden" onClick={() => change({ quantities: {}, prepared: 0 })}>Vider le tableau</Button>
       </div>
     </Panel>
   );
