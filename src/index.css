@@ -32,7 +32,9 @@
 }
 
 @layer base {
-  body { background: white; color: var(--color-ink); font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+  /* Fond de la page et de l'onglet actif : une seule valeur, sinon la découpe se voit. */
+  :root { --fond-page: #ffffff; }
+  body { background: var(--fond-page); color: var(--color-ink); font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums; }
   h1, h2, h3 { text-wrap: balance; }
   button, select, summary { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
@@ -53,6 +55,14 @@
   @media (width < 64rem) { .app-bar { background: linear-gradient(180deg, #2a1fae 0, #3a1fd6 120px); } }
   .app-bar header :focus-visible { outline-color: white; }
   .app-bar header select:focus-visible, .app-bar header .account :focus-visible { outline-color: var(--color-accent); }
+
+  /* Barre latérale : l'onglet actif est une découpe collée à la page, avec une courbe inversée au-dessus et en dessous. */
+  @media (width >= 64rem) {
+    .onglet-actif { --r: 20px; position: relative; }
+    .onglet-actif::before, .onglet-actif::after { content: ''; position: absolute; right: 0; width: var(--r); height: var(--r); pointer-events: none; }
+    .onglet-actif::before { bottom: 100%; background: radial-gradient(circle at 0 0, transparent var(--r), var(--fond-page) calc(var(--r) + 0.5px)); }
+    .onglet-actif::after { top: 100%; background: radial-gradient(circle at 0 100%, transparent var(--r), var(--fond-page) calc(var(--r) + 0.5px)); }
+  }
 
   .page-title { font: 800 32px/1 var(--font-title); letter-spacing: -0.03em; text-transform: uppercase; }
   .figure { font-size: 24px; line-height: 1.1; font-weight: 600; letter-spacing: -0.03em; }

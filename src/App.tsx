@@ -62,11 +62,11 @@ export default function App() {
           <p className="font-title text-2xl leading-none font-extrabold tracking-tight">{demo.companyName}</p>
           <p className="mt-1 text-[13px]"><span className="max-lg:hidden">{demo.appName}<br /></span>Données de démonstration</p>
         </div>
-        <nav ref={nav} aria-label="Écrans" className="relative overflow-x-auto py-2 max-lg:order-last max-lg:w-full lg:shrink-0 lg:overflow-visible lg:py-0">
+        <nav ref={nav} aria-label="Écrans" className="relative overflow-x-auto py-2 max-lg:order-last max-lg:w-full lg:-mr-3 lg:shrink-0 lg:overflow-visible lg:py-0">
           <ul className="flex gap-0.5 lg:flex-col">
             {NAV.filter((n) => management || !n.management).map((n) => (
               <li key={n.to} className="shrink-0"><NavLink to={n.to} end={n.to === '/'} className={({ isActive }) => cx(
-                'flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium whitespace-nowrap max-lg:-outline-offset-4', isActive ? 'bg-white text-primary' : 'text-white hover:bg-white/12')}><Icon name={n.icon} />{n.label}</NavLink></li>
+                'flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium whitespace-nowrap max-lg:-outline-offset-4', isActive ? 'onglet-actif bg-(--fond-page) text-primary lg:rounded-r-none' : 'text-white hover:bg-white/12 lg:mr-3')}><Icon name={n.icon} />{n.label}</NavLink></li>
             ))}
           </ul>
         </nav>
@@ -85,7 +85,7 @@ export default function App() {
         </div>
       </header>
 
-      <div className="min-w-0 rounded-t-[28px] bg-white p-4 max-lg:min-h-[calc(100dvh-7rem)] sm:p-6 lg:my-2 lg:mr-2 lg:rounded-[28px] print:m-0 print:p-0">
+      <div className="min-w-0 rounded-t-[28px] bg-(--fond-page) p-4 max-lg:min-h-[calc(100dvh-7rem)] sm:p-6 lg:my-2 lg:mr-2 lg:rounded-[28px] print:m-0 print:p-0">
       <main key={session} className="mx-auto max-w-7xl print:max-w-none">
         <div className="space-y-3 not-empty:mb-5 print:hidden">
           {state.generatedOn !== today && <Notice tone="warn">Cette démo a été préparée le {formatDate(state.generatedOn)}. Réinitialisez-la pour la recaler sur aujourd'hui.</Notice>}
