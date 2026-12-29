@@ -84,6 +84,25 @@
   .table-base .num { @apply text-right whitespace-nowrap; }
 }
 
+/* Barre de défilement : sur ordinateur, celle de la page prolonge le cadre violet ; celles des zones internes restent discrètes.
+   Hors contraste élevé : la barre du système est alors conservée. */
+@media (forced-colors: none) and (pointer: fine) {
+  ::-webkit-scrollbar { width: 14px; height: 14px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { border: 4px solid transparent; border-radius: 99px; background: var(--color-edge) content-box; min-height: 48px; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { border-width: 3px; background-color: var(--color-primary); }
+  @media (width >= 64rem) {
+    :is(html, body)::-webkit-scrollbar-track { background: linear-gradient(180deg, #2a1fae 0%, #3a1fd6 55%, #4a32ea 100%); }
+    :is(html, body)::-webkit-scrollbar-thumb { background-color: var(--color-avatar); }
+    :is(html, body)::-webkit-scrollbar-thumb:hover, :is(html, body)::-webkit-scrollbar-thumb:active { background-color: white; }
+  }
+  /* Firefox : deux couleurs seulement, pas de forme. */
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-color: var(--color-edge) transparent; }
+    @media (width >= 64rem) { html { scrollbar-color: var(--color-avatar) #3a1fd6; } }
+  }
+}
+
 @media print {
   @page { margin: 14mm; }
   .app-bar { background: none; }
