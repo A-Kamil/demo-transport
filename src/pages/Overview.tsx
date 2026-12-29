@@ -61,7 +61,7 @@ export default function Overview() {
   return <>
     <PageHeader title="Vue globale">
       <Segmented label="Période" value={granularity} onChange={setGranularity} options={[{ id: 'jour', label: 'Jour' }, { id: 'semaine', label: 'Semaine' }, { id: 'mois', label: 'Mois' }]} />
-      <select aria-label="Magasin" className="field sm:w-auto" value={storeId} onChange={(e) => setStoreId(e.target.value)}>
+      <select aria-label="Magasin" className="field max-sm:w-[calc(100vw-2rem)] sm:w-52" value={storeId} onChange={(e) => setStoreId(e.target.value)}>
         <option value="">Tous les magasins</option>
         {state.stores.map((s) => <option key={s.id} value={s.id}>{s.name}{s.archived ? ' (archivé)' : ''}</option>)}
       </select>

@@ -93,7 +93,7 @@ export default function App() {
         </nav>
         <div className="account text-ink lg:mt-auto lg:rounded-2xl lg:bg-white lg:p-3">
           <label className="block text-[13px] font-medium"><span className="mb-1.5 block max-lg:sr-only">Voir en tant que</span>
-            <select className="field font-medium max-lg:w-auto" value={state.profile} onChange={(e) => {
+            <select className="field font-medium max-lg:w-36" value={state.profile} onChange={(e) => {
               const profile = e.target.value as Profile;
               update((s) => ({ ...s, profile }));
               if (profile === 'exploitant' && pathname === '/') navigate('/bilan');

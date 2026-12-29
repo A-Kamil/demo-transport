@@ -84,6 +84,37 @@
   .table-base .num { @apply text-right whitespace-nowrap; }
 }
 
+/* Listes de choix : le panneau ouvert prend les couleurs de l'application. L'élément reste un vrai <select> (clavier, lecteur d'écran).
+   Navigateur qui ne connaît pas base-select : il garde sa liste d'origine. */
+@supports (appearance: base-select) {
+  select.field, select.field::picker(select) { appearance: base-select; }
+  select.field { align-items: center; padding-block: 0; white-space: nowrap; overflow: clip; text-overflow: ellipsis; }
+  select.field::picker-icon { display: none; } /* la flèche est déjà dans le fond du champ */
+  select.field:open { border-color: var(--color-primary); }
+  select.field::picker(select) {
+    margin-block: 6px; padding: 6px; border: 1px solid var(--color-line); border-radius: 16px; background: white; color: var(--color-ink);
+    box-shadow: var(--shadow-float); min-width: anchor-size(width); max-width: calc(100vw - 24px); max-height: min(340px, 60dvh); overflow-y: auto;
+    font-size: 16px; font-weight: 400;
+  }
+  select.field option { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 6px 12px; border-radius: 10px; white-space: normal; }
+  select.field option + option { margin-top: 2px; }
+  select.field option:hover, select.field option:focus { background: var(--color-page); }
+  select.field option:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+  select.field option:checked { background: var(--color-primary-soft); color: var(--color-primary-dark); font-weight: 600; }
+  select.field option::checkmark {
+    order: 1; content: ''; flex: none; width: 18px; height: 18px; background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 9.500 3.500 3.500L14 5.500'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  select.field optgroup { font-size: 13px; font-weight: 500; color: var(--color-muted); }
+  select.field optgroup + optgroup { margin-top: 6px; border-top: 1px solid var(--color-line); padding-top: 6px; }
+  select.field optgroup option { font-size: 16px; font-weight: 400; color: var(--color-ink); }
+  select.field optgroup option:checked { font-weight: 600; color: var(--color-primary-dark); }
+  @media (prefers-reduced-motion: no-preference) {
+    select.field::picker(select) { transition: opacity 0.12s ease-out, translate 0.12s ease-out; }
+    select.field:open::picker(select) { @starting-style { opacity: 0; translate: 0 -4px; } }
+  }
+}
+
 /* Barre de défilement : sur ordinateur, celle de la page prolonge le cadre violet ; celles des zones internes restent discrètes.
    Hors contraste élevé : la barre du système est alors conservée. */
 @media (forced-colors: none) and (pointer: fine) {
