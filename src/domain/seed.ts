@@ -5,7 +5,7 @@ import { buildInvoiceLines, createDraft, issueInvoice, payInvoice } from './invo
 import { bandOf, classOf, MODES, OFF_GRID, SLOTS } from './pricing';
 import type { ActivityLine, DemoState, IsoDate, Mode, Shift, Slot, Store } from './types';
 
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 /** État relu du navigateur, ou null s'il est absent, illisible ou d'une version précédente. */
 export function parseSaved(raw: string | null): DemoState | null {
@@ -51,10 +51,34 @@ function drawOrder(mix: OrderMix[], r: () => number) {
   return { mode: m.mode, slot: m.slot, distanceM: between(r, m.from, m.to) * 100, parcels: wanted <= m.maxParcels ? wanted : between(r, 1, Math.min(8, m.maxParcels)) };
 }
 
+/** Livraisons de chaque magasin pour un jour. Si le total du jour est fixé dans demo.ts, il est respecté exactement. */
+function storeCounts(date: IsoDate, stores: typeof demo.stores): Map<string, number> {
+  const fixed = demo.dayVolumes[date];
+  const scale = fixed === undefined ? demo.weekdayFactors[weekday(date)] : fixed / stores.reduce((a, s) => a + s.volume, 0);
+  const counts = new Map(stores.map((s) => {
+    const r = rng(`${demo.seed}|volume|${date}|${s.id}`);
+    const spread = fixed === undefined ? 0.85 + 0.3 * r() : 0.94 + 0.12 * r();
+    return [s.id, Math.floor(s.volume * scale * spread + r())];
+  }));
+  if (fixed === undefined) return counts;
+  // L'arrondi se rattrape sur les plus gros magasins, une livraison à la fois.
+  const bySize = [...stores].sort((a, b) => b.volume - a.volume).slice(0, 4);
+  let gap = fixed - [...counts.values()].reduce((a, b) => a + b, 0);
+  for (let i = 0; gap !== 0; i++) {
+    const id = bySize[i % bySize.length].id;
+    const step = Math.sign(gap);
+    if (counts.get(id)! + step < 0) continue;
+    counts.set(id, counts.get(id)! + step);
+    gap -= step;
+  }
+  return counts;
+}
+
 /** Journée de toute l'équipe. Ne dépend que de la date et des livreurs présents, donc stable d'une réinitialisation à l'autre. */
 function dayOrders(date: IsoDate, today: IsoDate, drivers: DemoDriver[], stores = demo.stores): Order[] {
   const load = new Map(drivers.map((d) => [d.id, 0]));
   const orders: Order[] = [];
+  const counts = storeCounts(date, stores);
   const give = (team: DemoDriver[], count: number) => {
     const cost = (d: DemoDriver) => (load.get(d.id)! + count) / capacity(d, date, today);
     const best = team.reduce((a, b) => (cost(b) < cost(a) ? b : a));
@@ -65,7 +89,7 @@ function dayOrders(date: IsoDate, today: IsoDate, drivers: DemoDriver[], stores 
   const teamOf = (storeId: string) => drivers.filter((d) => d.storeId === storeId);
   for (const store of [...stores].sort((a, b) => Number(!teamOf(a.id).length) - Number(!teamOf(b.id).length))) {
     const r = rng(`${demo.seed}|${date}|${store.id}`);
-    const count = Math.floor(store.volume * demo.weekdayFactors[weekday(date)] * (0.85 + 0.3 * r()) + r());
+    const count = counts.get(store.id)!;
     const own = teamOf(store.id);
     // Hors de son magasin, un livreur prend une tournée entière plutôt qu'une commande isolée.
     const batch = own.length ? 1 : 7;
@@ -76,16 +100,19 @@ function dayOrders(date: IsoDate, today: IsoDate, drivers: DemoDriver[], stores 
       const orderNo = `C${date.slice(2).replace(/-/g, '')}-${store.id.slice(1)}${String(i + 1).padStart(2, '0')}`;
       orders.push({ mode, slot, line: {
         id: `i-${date}-${store.id}-${driver.id}-${orderNo}`, date, storeId: store.id, driverId: driver.id, origin: 'import', orderNo,
-        distanceM, parcels, band: bandOf(demo.tariffs[store.clientId].delivery, mode, slot, distanceM, parcels), parcelClass: classOf(parcels), deliveries: 1, prepared: r() < 0.6 ? 1 : 0,
+        distanceM, parcels, band: bandOf(demo.tariffs[store.clientId].delivery, mode, slot, distanceM, parcels), parcelClass: classOf(parcels), deliveries: 1, prepared: 0,
       } });
     }
   }
   return orders;
 }
 
-/** Dernier dimanche du mois précédent : le dimanche travaillé, visible sur la facture à émettre. */
+/** Dimanche travaillé du mois précédent, visible sur la facture à émettre : celui fixé dans demo.ts, sinon le dernier du mois. */
 export function workedSunday(today: IsoDate): IsoDate {
-  const end = monthEnd(addMonths(monthOf(today), -1));
+  const month = addMonths(monthOf(today), -1);
+  const fixed = Object.keys(demo.dayVolumes).find((d) => monthOf(d) === month && weekday(d) === 6);
+  if (fixed) return fixed;
+  const end = monthEnd(month);
   return addDays(end, -((weekday(end) + 1) % 7));
 }
 
@@ -99,7 +126,7 @@ function seedActivity(today: IsoDate): ActivityLine[] {
   const gap = workdays[workdays.length - 2];
   const lines: ActivityLine[] = [];
   for (const date of days) {
-    const sundayShift = date === sunday;
+    const sundayShift = date === sunday || (weekday(date) === 6 && demo.dayVolumes[date] !== undefined);
     if (!sundayShift && !workdays.includes(date)) continue;
     const drivers = demo.drivers.filter((d) => (sundayShift ? SUNDAY_STORES.includes(d.storeId) && d.pattern !== 'renfort' : worksOn(d, date))
       && !(date === gap && d.id === 'l2')); // saisie manquante visible

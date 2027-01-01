@@ -139,13 +139,15 @@ describe('factures', () => {
     const s = addGrid(addGrid(state, wrong), { ...wrong, id: 'y', preparationCents: 300 });
     expect(s.grids.filter((g) => g.startDate === TODAY).map((g) => g.id)).toEqual(['y']);
     expect(s.grids).toHaveLength(3);
-    const same = simulateGrid(state, state.grids[0], TODAY);
+    // Le jeu de départ n'a aucune préparation : on en ajoute pour mesurer l'effet du prix.
+    const ready = { ...state, activity: state.activity.map((l) => ({ ...l, prepared: 1 })) };
+    const same = simulateGrid(ready, state.grids[0], TODAY);
     expect(same.afterCents).toBe(same.beforeCents);
-    const prepared = [...stats.values()].filter((x) => Number(x.storeId.slice(1)) <= 5 && x.date >= '2026-11-27').reduce((a, x) => a + x.prepared, 0);
-    const up = simulateGrid(state, s.grids[2], TODAY);
+    const prepared = [...A.buildStats(ready).values()].filter((x) => Number(x.storeId.slice(1)) <= 5 && x.date >= '2026-11-27').reduce((a, x) => a + x.prepared, 0);
+    const up = simulateGrid(ready, s.grids[2], TODAY);
     expect(up.afterCents - up.beforeCents).toBe(prepared * 100);
     // La journée en cours, incomplète, n'entre pas dans la simulation.
-    const withToday = E.applyEntry(state, E.quickToLines({ date: TODAY, storeId: 'm3', driverId: 'l5', quantities: { 'cargo-2h|simple': 9 }, prepared: 0 }));
+    const withToday = E.applyEntry(ready, E.quickToLines({ date: TODAY, storeId: 'm3', driverId: 'l5', quantities: { 'cargo-2h|simple': 9 }, prepared: 0 }));
     expect(simulateGrid(withToday, s.grids[2], TODAY)).toEqual(up);
   });
   it('un nouveau tarif ne touche ni les mois passés ni les factures', () => {

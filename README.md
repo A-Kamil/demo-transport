@@ -2,7 +2,7 @@
 
 Démo front uniquement : aucun serveur, aucune connexion. Tout reste dans le navigateur.
 
-**Données fictives.** Les noms d'enseignes et de quartiers existent, mais les livreurs, les volumes, les tarifs et les distances sont inventés. Ils ne décrivent l'activité d'aucune entreprise, et les enseignes citées n'ont aucun lien avec cette démo.
+**Données fictives.** Les noms d'enseignes et de quartiers existent, mais les livreurs, les tarifs et les distances sont inventés et les volumes sont illustratifs. Ne pas y lire l'activité réelle d'une enseigne : les enseignes citées n'ont aucun lien avec cette démo.
 
 ```bash
 npm install
@@ -24,6 +24,8 @@ npm run build    # contrôle des types, puis version à héberger dans dist/
 - L'historique s'arrête **hier**. Le fichier d'exemple porte sur aujourd'hui : l'import remplit la journée en direct.
 - Tarifs, volumes, objectif de 12 livraisons, prix de préparation et TVA à 20 % sont des **hypothèses**.
 - Un prix dépend du mode de transport, du délai (1H, 2H, RDV 1H, H+3), de la distance et du nombre de bacs. Ce que la grille ne prévoit pas est **hors grille**. Les tranches sont dans `src/domain/pricing.ts`, les prix dans `src/config/demo.ts`.
+- Aucune commande n'est préparée dans les données de départ. La préparation reste possible à la saisie et à l'import.
+- Les totaux par jour de décembre 2026 sont fixés dans `demo.ts` (`dayVolumes`). Les autres jours sont calculés.
 - La majoration du dimanche s'applique aussi aux jours fériés : à confirmer.
 - Un livreur qui passe par plusieurs magasins le même jour n'a qu'un objectif, réparti selon ses livraisons dans chacun.
 - Une saisie est dite oubliée si le livreur était prévu au planning ce jour-là. Un jour sans aucun créneau, tous les livreurs actifs sont attendus.

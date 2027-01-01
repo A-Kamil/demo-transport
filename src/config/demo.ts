@@ -1,6 +1,6 @@
 /**
  * Seul fichier à modifier pour personnaliser la démo.
- * Les enseignes et les quartiers existent, mais TOUT LE RESTE EST FICTIF : livreurs, volumes, tarifs, distances, véhicules.
+ * Les enseignes et les quartiers existent, mais le reste est illustratif : livreurs, tarifs, distances et véhicules sont inventés, les volumes sont retouchés.
  * Ne jamais y mettre un vrai nom de personne, un vrai tarif ou un vrai volume : le site est public.
  * Après une modification, cliquer sur « Réinitialiser la démo » dans l'interface.
  */
@@ -41,20 +41,28 @@ export const demo = {
 
   /** volume : livraisons d'un jour moyen (hypothèse). Un magasin sans livreur habituel est desservi par ceux des autres. */
   stores: [
-    { id: 'm1', name: 'Monoprix Daumesnil', brandId: 'e1', clientId: 'c1', volume: 12 },
-    { id: 'm2', name: 'Monoprix Picpus', brandId: 'e1', clientId: 'c1', volume: 22 },
-    { id: 'm3', name: 'Monoprix Reuilly', brandId: 'e1', clientId: 'c1', volume: 8 },
-    { id: 'm4', name: 'Monoprix Roquette', brandId: 'e1', clientId: 'c1', volume: 22 },
-    { id: 'm5', name: 'Monoprix Saint Antoine', brandId: 'e1', clientId: 'c1', volume: 26 },
-    { id: 'm6', name: 'Naturalia Aligre', brandId: 'e2', clientId: 'c2', volume: 0.5 },
-    { id: 'm7', name: 'Naturalia Bagnolet', brandId: 'e2', clientId: 'c2', volume: 0.4 },
-    { id: 'm8', name: 'Naturalia Bizot', brandId: 'e2', clientId: 'c2', volume: 1.2 },
-    { id: 'm9', name: 'Naturalia Crozatier', brandId: 'e2', clientId: 'c2', volume: 0.7 },
-    { id: 'm10', name: 'Naturalia Ledru Rollin', brandId: 'e2', clientId: 'c2', volume: 0.8 },
-    { id: 'm11', name: 'Naturalia Voltaire', brandId: 'e2', clientId: 'c2', volume: 0.6 },
+    { id: 'm1', name: 'Monoprix Daumesnil', brandId: 'e1', clientId: 'c1', volume: 13 },
+    { id: 'm2', name: 'Monoprix Picpus', brandId: 'e1', clientId: 'c1', volume: 20.5 },
+    { id: 'm3', name: 'Monoprix Reuilly', brandId: 'e1', clientId: 'c1', volume: 6.5 },
+    { id: 'm4', name: 'Monoprix Roquette', brandId: 'e1', clientId: 'c1', volume: 23.5 },
+    { id: 'm5', name: 'Monoprix Saint Antoine', brandId: 'e1', clientId: 'c1', volume: 28 },
+    { id: 'm6', name: 'Naturalia Aligre', brandId: 'e2', clientId: 'c2', volume: 0.2 },
+    { id: 'm7', name: 'Naturalia Bagnolet', brandId: 'e2', clientId: 'c2', volume: 0.1 },
+    { id: 'm8', name: 'Naturalia Bizot', brandId: 'e2', clientId: 'c2', volume: 1 },
+    { id: 'm9', name: 'Naturalia Crozatier', brandId: 'e2', clientId: 'c2', volume: 0.4 },
+    { id: 'm10', name: 'Naturalia Ledru Rollin', brandId: 'e2', clientId: 'c2', volume: 0.5 },
+    { id: 'm11', name: 'Naturalia Voltaire', brandId: 'e2', clientId: 'c2', volume: 0.4 },
   ],
   /** Poids de chaque jour, du lundi au dimanche : forte activité le vendredi et le samedi (hypothèse). */
   weekdayFactors: [0.95, 0.75, 0.75, 0.9, 1.4, 1.65, 0.3],
+  /** Livraisons par jour, tous magasins : ces jours-là remplacent le calcul ci-dessus. Un dimanche présent ici est travaillé. */
+  dayVolumes: {
+    '2026-12-01': 70, '2026-12-02': 66, '2026-12-03': 72, '2026-12-04': 113, '2026-12-05': 183, '2026-12-07': 85,
+    '2026-12-08': 70, '2026-12-09': 69, '2026-12-10': 86, '2026-12-11': 145, '2026-12-12': 190, '2026-12-14': 86,
+    '2026-12-15': 68, '2026-12-16': 69, '2026-12-17': 87, '2026-12-18': 145, '2026-12-19': 125, '2026-12-20': 2,
+    '2026-12-21': 91, '2026-12-22': 90, '2026-12-23': 100, '2026-12-24': 48, '2026-12-26': 76, '2026-12-28': 94,
+    '2026-12-29': 90, '2026-12-30': 139, '2026-12-31': 86,
+  } as Record<string, number>,
 
   /** Noms inventés. */
   drivers: [

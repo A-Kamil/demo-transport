@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { demo } from '../config/demo';
 import * as A from './activity';
 import * as D from './dates';
 import { readRows } from './importer';
@@ -13,6 +14,14 @@ describe('jeu de départ', () => {
     expect(sum((x) => x.date === '2026-12-19')).toBeGreaterThan(1.6 * sum((x) => x.date === '2026-12-16'));
     expect(sum((x) => Number(x.storeId.slice(1)) >= 6)).toBeLessThan(0.1 * sum(() => true));
     expect(new Set(december.map((x) => x.storeId)).size).toBe(11);
+  });
+  it('respecte exactement les totaux fixés par jour, dimanche travaillé compris', () => {
+    const s = createInitialState('2027-01-01');
+    const perDay: Record<string, number> = {};
+    for (const x of A.buildStats(s).values()) if (x.date >= '2026-12-01') perDay[x.date] = (perDay[x.date] ?? 0) + x.deliveries;
+    expect(perDay).toEqual(demo.dayVolumes);
+    expect(Object.values(perDay).reduce((a, b) => a + b, 0)).toBe(2545);
+    expect(workedSunday('2027-01-01')).toBe('2026-12-20');
   });
   it("répartit l'objectif d'un livreur entre ses magasins", () => {
     const row = (storeId: string, deliveries: number) => ({ date: TODAY, storeId, driverId: 'l1', deliveries, prepared: 0, revenueCents: 0, unpriced: 0 });
@@ -30,9 +39,7 @@ describe('jeu de départ', () => {
     // Chaque commande générée a un prix, sauf les trois hors grille voulues.
     expect(s.activity.filter((l) => l.band === 'hors').length).toBeLessThanOrEqual(3);
     expect(st.every((x) => x.date < today && x.date >= D.addDays(today, -90))).toBe(true);
-    const prepared = st.reduce((a, x) => a + x.prepared, 0) / st.reduce((a, x) => a + x.deliveries, 0);
-    expect(prepared).toBeGreaterThan(0.57);
-    expect(prepared).toBeLessThan(0.63);
+    expect(s.activity.every((l) => l.prepared === 0)).toBe(true);
     expect(D.weekday(workedSunday(today))).toBe(6);
     expect(st.some((x) => x.date === workedSunday(today))).toBe(true);
     expect(A.invoicesToIssue(s, today)).toEqual([{ clientId: 'c1', month: D.addMonths(D.monthOf(today), -1) }]);
