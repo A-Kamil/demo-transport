@@ -1,9 +1,10 @@
 /**
  * Seul fichier à modifier pour personnaliser la démo.
- * Les enseignes et les quartiers existent, mais le reste est illustratif : livreurs, tarifs, distances et véhicules sont inventés, les volumes sont retouchés.
- * Ne jamais y mettre un vrai nom de personne, un vrai tarif ou un vrai volume : le site est public.
+ * Les livraisons, magasins et tarifs affichés viennent de publie.json, qui remplace les valeurs ci-dessous. Les tests, eux, utilisent celles d'ici.
+ * Ne jamais mettre un vrai nom de personne dans ces deux fichiers : le site est public.
  * Après une modification, cliquer sur « Réinitialiser la démo » dans l'interface.
  */
+import publie from './publie.json';
 import type { Brand, Client, Driver, Mode, Slot, TariffGrid, Vehicle } from '../domain/types';
 
 /** Comportement du livreur dans les données générées. « renfort » : vendredi et samedi seulement. */
@@ -15,7 +16,7 @@ export interface OrderMix { share: number; mode: Mode; slot: Slot; from: number;
 export interface ExactDay { date: string; drivers: Record<string, number>; stores: Record<string, number> }
 interface LocalData { companyName: string; drivers: (Driver & { pattern: DriverPattern })[]; tariffs: Record<string, DemoTariff>; exactDays: ExactDay[] }
 /**
- * Données exactes, gardées hors de Git dans src/config/local/donnees.json et lues par « npm run dev » seulement.
+ * Mêmes données avec les vrais noms, gardées hors de Git dans src/config/local/donnees.json et lues par « npm run dev » seulement.
  * Le site publié et les tests ne les contiennent jamais.
  */
 const local: LocalData | undefined = import.meta.env.MODE === 'development'
@@ -152,7 +153,8 @@ const base = {
   ] satisfies (Omit<Vehicle, 'readings'> & { km: number })[],
 };
 
-export const demo = { ...base, exactDays: undefined as ExactDay[] | undefined, ...local };
+export const demo = { ...base, exactDays: undefined as ExactDay[] | undefined,
+  ...(import.meta.env.MODE === 'test' ? {} : (publie as unknown as LocalData)), ...local, isLocal: local !== undefined };
 
 export type DemoTariff = Pick<TariffGrid, 'delivery' | 'preparationCents' | 'surchargeBp'>;
 

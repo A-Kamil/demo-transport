@@ -2,7 +2,7 @@
 
 Démo front uniquement : aucun serveur, aucune connexion. Tout reste dans le navigateur.
 
-**Données fictives.** Les noms d'enseignes et de quartiers existent, mais les livreurs, les tarifs et les distances sont inventés et les volumes sont illustratifs. Ne pas y lire l'activité réelle d'une enseigne : les enseignes citées n'ont aucun lien avec cette démo.
+**Démonstration.** Les noms des livreurs et de la société sont inventés. Le mode, la distance et les bacs de chaque commande sont générés.
 
 ```bash
 npm install
@@ -39,9 +39,11 @@ npm run build    # contrôle des types, puis version à héberger dans dist/
 - Un jour se compare au même jour de la semaine précédente ; un mois entamé, au même nombre de jours du mois précédent.
 - Jours fériés : les 11 jours du cas général, sans les deux jours propres à l'Alsace-Moselle ([source officielle](https://www.service-public.gouv.fr/particuliers/vosdroits/F2405), lue le 25/12/2026).
 
-## Données exactes, en local
+## Données affichées
 
-`npm run dev` lit `src/config/local/donnees.json` s'il existe, à la place des livreurs, tarifs et volumes de la démo. Ce fichier est ignoré par Git. Ni `npm run build`, ni les tests, ni le site publié ne le lisent. Ne jamais l'ajouter au dépôt : il est public.
+- **Site publié** : `src/config/publie.json` (livraisons par jour, par livreur et par magasin, tarifs), avec des noms inventés.
+- **En local** : `npm run dev` lit en plus `src/config/local/donnees.json` s'il existe. Ce fichier est ignoré par Git. Ne jamais l'ajouter au dépôt : il est public.
+- **Tests** : valeurs de `src/config/demo.ts`.
 
 ## Téléphone et tablette
 
