@@ -4,6 +4,7 @@ const PATHS = {
   entry: <path d="M3 15h3l8.500-8.500-3-3L3 12zM10 5l3 3" />,
   daily: <><rect x="3" y="3.500" width="12" height="12.500" rx="3" /><path d="M7 2h4v3H7zM6.300 10.500l2 2 3.500-4" /></>,
   invoices: <path d="M4 2.500h7l3 3v10H4zM7 8.500h4M7 11.800h4" />,
+  payroll: <><rect x="2" y="4.500" width="14" height="9" rx="2" /><circle cx="9" cy="9" r="2" /><path d="M4.800 9h.01M13.200 9h.01" /></>,
   settings: <><path d="M2.500 5.500h13M2.500 12.500h13" /><circle cx="6" cy="5.500" r="1.800" fill="currentColor" /><circle cx="12" cy="12.500" r="1.800" fill="currentColor" /></>,
   planning: <><rect x="2.500" y="3.500" width="13" height="12" rx="3" /><path d="M2.500 7.500h13M6 2v3M12 2v3" /></>,
   more: <path d="M4 9h.01M9 9h.01M14 9h.01" strokeWidth="3" />,

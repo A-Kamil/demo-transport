@@ -110,6 +110,8 @@ export interface DemoState {
   stores: Store[];
   drivers: Driver[];
   grids: TariffGrid[];
+  /** Payé au livreur pour chaque livraison, la même somme pour toutes. */
+  payPerDeliveryCents: Cents;
   activity: ActivityLine[];
   invoices: Invoice[];
   shifts: Shift[];

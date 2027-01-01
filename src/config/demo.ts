@@ -27,6 +27,8 @@ export const demo = {
   defaultDailyTarget: 12,
   /** HYPOTHÈSE à confirmer avec le client : TVA en points de base (2000 = 20 %). */
   defaultVatBp: 2000,
+  /** Payé au livreur par livraison, en centimes. Modifiable dans l'écran « Paye ». */
+  payPerDeliveryCents: 450,
   invoicePrefix: 'DEMO',
 
   brands: [

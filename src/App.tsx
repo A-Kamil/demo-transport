@@ -13,6 +13,7 @@ import InvoiceDetail from './pages/InvoiceDetail';
 import Invoices from './pages/Invoices';
 import OffGrid from './pages/OffGrid';
 import Overview from './pages/Overview';
+import Payroll from './pages/Payroll';
 import Planning from './pages/Planning';
 import Settings from './pages/Settings';
 
@@ -22,6 +23,7 @@ const NAV: NavItem[] = [
   { to: '/saisie', label: 'Saisie', icon: 'entry' },
   { to: '/bilan', label: 'Bilan du jour', short: 'Bilan', icon: 'daily' },
   { to: '/factures', label: 'Factures', icon: 'invoices', management: true },
+  { to: '/paye', label: 'Paye', icon: 'payroll', management: true },
   { to: '/tarifs', label: 'Tarifs et magasins', icon: 'settings', management: true },
   { to: '/planning', label: 'Planning', icon: 'planning' },
   { to: '/inventaire', label: 'Inventaire', icon: 'inventory' },
@@ -120,6 +122,7 @@ export default function App() {
           <Route path="/hors-grille" element={<Management><OffGrid /></Management>} />
           <Route path="/factures" element={<Management><Invoices /></Management>} />
           <Route path="/factures/:id" element={<Management><InvoiceDetail /></Management>} />
+          <Route path="/paye" element={<Management><Payroll /></Management>} />
           <Route path="/tarifs" element={<Management><Settings /></Management>} />
           <Route path="/planning" element={<Planning />} />
           <Route path="/inventaire" element={<Inventory />} />

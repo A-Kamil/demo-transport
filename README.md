@@ -26,6 +26,7 @@ npm run build    # contrôle des types, puis version à héberger dans dist/
 - Un prix dépend du mode de transport, du délai (1H, 2H, RDV 1H, H+3), de la distance et du nombre de bacs. Ce que la grille ne prévoit pas est **hors grille**. Les tranches sont dans `src/domain/pricing.ts`, les prix dans `src/config/demo.ts`.
 - Aucune commande n'est préparée dans les données de départ. La préparation reste possible à la saisie et à l'import.
 - Les totaux par jour de décembre 2026 sont fixés dans `demo.ts` (`dayVolumes`). Les autres jours sont calculés.
+- Paye : livraisons du mois × 4,50 €, la même somme pour toute livraison. Changer le montant recalcule tous les mois, passés compris. Charges et cotisations non comprises.
 - La majoration du dimanche s'applique aussi aux jours fériés : à confirmer.
 - Un livreur qui passe par plusieurs magasins le même jour n'a qu'un objectif, réparti selon ses livraisons dans chacun.
 - Une saisie est dite oubliée si le livreur était prévu au planning ce jour-là. Un jour sans aucun créneau, tous les livreurs actifs sont attendus.

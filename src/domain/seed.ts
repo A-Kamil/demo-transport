@@ -11,7 +11,9 @@ export const STATE_VERSION = 5;
 export function parseSaved(raw: string | null): DemoState | null {
   try {
     const saved = JSON.parse(raw ?? 'null') as DemoState | null;
-    return saved?.version === STATE_VERSION && Array.isArray(saved.activity) ? saved : null;
+    return saved?.version === STATE_VERSION && Array.isArray(saved.activity)
+      // Absent des démos enregistrées avant l'écran « Paye » : on complète au lieu de tout effacer.
+      ? { ...saved, payPerDeliveryCents: saved.payPerDeliveryCents ?? demo.payPerDeliveryCents } : null;
   } catch { return null; }
 }
 
@@ -175,6 +177,7 @@ export function createInitialState(today: IsoDate): DemoState {
     stores,
     drivers: demo.drivers.map(({ pattern: _pattern, ...d }) => d),
     grids: demo.clients.map((c) => ({ id: `g-${c.id}-0`, clientId: c.id, startDate: monthStart(monthOf(historyStart)), ...structuredClone(demo.tariffs[c.id]) })),
+    payPerDeliveryCents: demo.payPerDeliveryCents,
     activity: seedActivity(today),
     invoices: [],
     shifts: seedShifts(today),
