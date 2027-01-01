@@ -1,6 +1,8 @@
 # Démo : pilotage des livraisons
 
-Démo front uniquement : aucun serveur, aucune connexion, aucune donnée réelle. Tout reste dans le navigateur.
+Démo front uniquement : aucun serveur, aucune connexion. Tout reste dans le navigateur.
+
+**Données fictives.** Les noms d'enseignes et de quartiers existent, mais les livreurs, les volumes, les tarifs et les distances sont inventés. Ils ne décrivent l'activité d'aucune entreprise, et les enseignes citées n'ont aucun lien avec cette démo.
 
 ```bash
 npm install
@@ -20,7 +22,12 @@ npm run build    # contrôle des types, puis version à héberger dans dist/
 ## Choix faits, à valider
 
 - L'historique s'arrête **hier**. Le fichier d'exemple porte sur aujourd'hui : l'import remplit la journée en direct.
-- Tarifs, objectif de 20 livraisons et TVA à 20 % sont des **hypothèses**.
+- Tarifs, volumes, objectif de 12 livraisons, prix de préparation et TVA à 20 % sont des **hypothèses**.
+- Un prix dépend du mode de transport, du délai (1H, 2H, RDV 1H, H+3), de la distance et du nombre de bacs. Ce que la grille ne prévoit pas est **hors grille**. Les tranches sont dans `src/domain/pricing.ts`, les prix dans `src/config/demo.ts`.
+- La majoration du dimanche s'applique aussi aux jours fériés : à confirmer.
+- Un livreur qui passe par plusieurs magasins le même jour n'a qu'un objectif, réparti selon ses livraisons dans chacun.
+- Une saisie est dite oubliée si le livreur était prévu au planning ce jour-là. Un jour sans aucun créneau, tous les livreurs actifs sont attendus.
+- L'import attend deux colonnes de plus : « Mode » et « Délai ».
 - Un prix saisi pour une livraison hors grille est repris tel quel, sans majoration.
 - Une nouvelle grille tarifaire ne peut pas commencer dans le passé. Si une grille commence déjà le même jour, elle est remplacée.
 - Un numéro de commande est unique par magasin : une commande déjà enregistrée ailleurs est refusée à l'import, tant que sa première saisie n'est pas supprimée dans le bilan du jour. Un magasin qui recommence sa numérotation chaque jour verrait donc ses imports refusés : à confirmer.

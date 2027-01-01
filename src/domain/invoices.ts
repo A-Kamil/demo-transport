@@ -23,7 +23,7 @@ export function buildInvoiceLines(state: DemoState, clientId: string, month: Mon
         add(`h-${l.id}`, `${s}-2-${l.date}`, { storeName: store.name, label: `Livraison hors grille${distance}`, dayType, quantity: l.deliveries, unitCents: p.unitCents, activityId: l.id });
       } else if (l.band && l.parcelClass) {
         const b = BANDS.findIndex((x) => x.id === l.band), c = PARCEL_CLASSES.findIndex((x) => x.id === l.parcelClass);
-        add(`${store.id}-${dayType}-${l.band}-${l.parcelClass}-${p.unitCents}`, `${s}-${p.surcharge ? 1 : 0}-${c}${b}-${p.unitCents}`,
+        add(`${store.id}-${dayType}-${l.band}-${l.parcelClass}-${p.unitCents}`, `${s}-${p.surcharge ? 1 : 0}-${String(b).padStart(2, '0')}${c}-${p.unitCents}`,
           { storeName: store.name, label: `Livraison ${bandLabel(l.band)}, ${classLabel(l.parcelClass)}`, dayType, quantity: l.deliveries, unitCents: p.unitCents });
       }
       if (l.prepared) {

@@ -8,15 +8,15 @@ import type { TariffGrid } from './types';
 import { TODAY, state, stats } from './fixtures';
 
 describe('factures', () => {
-  const sumActivity = (s: typeof state, storeId: string, month: string) =>
-    [...A.buildStats(s).values()].filter((x) => x.storeId === storeId && x.date.startsWith(month)).reduce((a, x) => a + x.revenueCents, 0);
-  const draft = I.createDraft(state, 'c3', '2026-11', TODAY, 2000);
+  const sumActivity = (s: typeof state, clientId: string, month: string) =>
+    [...A.buildStats(s).values()].filter((x) => s.stores.find((m) => m.id === x.storeId)!.clientId === clientId && x.date.startsWith(month)).reduce((a, x) => a + x.revenueCents, 0);
+  const draft = I.createDraft(state, 'c1', '2026-11', TODAY, 2000);
   const inv = draft.state.invoices.find((i) => i.id === draft.id)!;
 
-  it("facture l'Intermédiaire et non l'enseigne, pour le montant exact de l'activité", () => {
-    expect(inv).toMatchObject({ clientName: 'Intermédiaire', status: 'brouillon', number: null });
-    expect(new Set(inv.lines.map((l) => l.storeName))).toEqual(new Set(['Magasin 3']));
-    expect(I.invoiceTotals(inv).htCents).toBe(sumActivity(state, 'm3', '2026-11'));
+  it("facture tous les magasins du donneur d'ordre, pour le montant exact de l'activité", () => {
+    expect(inv).toMatchObject({ clientName: 'Monoprix', status: 'brouillon', number: null });
+    expect(new Set(inv.lines.map((l) => l.storeName))).toEqual(new Set(state.stores.filter((m) => m.clientId === 'c1').map((m) => m.name)));
+    expect(I.invoiceTotals(inv).htCents).toBe(sumActivity(state, 'c1', '2026-11'));
     expect(inv.lines.some((l) => l.dayType === 'majore')).toBe(true);
   });
   it('numérote sans trou', () => {
@@ -43,26 +43,26 @@ describe('factures', () => {
     expect(I.canIssue(get(d.state))).toContain('hors grille');
     const s = get(d.state).lines.filter((l) => l.unitCents === null).reduce((a, l) => I.setManualPrice(a, l.activityId!, 1500), d.state);
     expect(I.canIssue(get(s))).toBeNull();
-    expect(I.invoiceTotals(get(s)).htCents).toBe(sumActivity(s, 'm1', '2026-12'));
+    expect(I.invoiceTotals(get(s)).htCents).toBe(sumActivity(s, 'c1', '2026-12'));
   });
   it("signale une activité saisie après le calcul et refuse d'émettre un montant périmé", () => {
-    const late = E.quickToLines({ date: '2026-11-22', storeId: 'm3', driverId: 'l5', quantities: { 'd0_3|c1_10': 50 }, prepared: 0 });
+    const late = E.quickToLines({ date: '2026-11-22', storeId: 'm3', driverId: 'l5', quantities: { 'cargo-2h|simple': 50 }, prepared: 0 });
     const get = (s: typeof state, id = draft.id) => s.invoices.find((i) => i.id === id)!;
     expect(I.activityGap(draft.state, inv)).toBeNull();
-    // Dimanche : 50 x 5,00 € majorés de 20 % = 300,00 €
+    // Dimanche : 50 x 9,80 € majorés de 35 % = 661,50 €
     const s = E.applyEntry(draft.state, late);
     const gap = I.activityGap(s, inv)!;
-    expect(gap.actualCents - gap.invoicedCents).toBe(30000);
+    expect(gap.actualCents - gap.invoicedCents).toBe(66150);
     expect(I.issueInvoice(s, draft.id, TODAY, 'DEMO')).toBe(s);
     const fixed = I.issueInvoice(I.syncDraft(s, draft.id), draft.id, TODAY, 'DEMO');
     expect(get(fixed).status).toBe('emise');
-    expect(I.invoiceTotals(get(fixed)).htCents).toBe(sumActivity(s, 'm3', '2026-11'));
+    expect(I.invoiceTotals(get(fixed)).htCents).toBe(sumActivity(s, 'c1', '2026-11'));
     // Garder ses lignes reste possible, mais c'est un choix explicite.
     const kept = I.syncDraft(s, draft.id, true);
     expect([I.activityGap(kept, get(kept)), get(kept).lines]).toEqual([null, inv.lines]);
   });
   it('réclame une correction quand la facture est déjà émise', () => {
-    const late = E.quickToLines({ date: '2026-11-22', storeId: 'm3', driverId: 'l5', quantities: { 'd0_3|c1_10': 50 }, prepared: 0 });
+    const late = E.quickToLines({ date: '2026-11-22', storeId: 'm3', driverId: 'l5', quantities: { 'cargo-2h|simple': 50 }, prepared: 0 });
     const issued = I.issueInvoice(draft.state, draft.id, TODAY, 'DEMO');
     expect(I.invoicesToCorrect(issued)).toEqual([]);
     const s = E.applyEntry(issued, late);
@@ -87,11 +87,11 @@ describe('factures', () => {
     const inv1 = issued.invoices.find((i) => i.id === d.id)!;
     expect(inv1.status).toBe('emise');
     expect(I.activityGap(issued, inv1)).toBeNull();
-    expect(I.invoiceTotals(inv1).htCents).toBe(sumActivity(issued, 'm1', '2026-12'));
+    expect(I.invoiceTotals(inv1).htCents).toBe(sumActivity(issued, 'c1', '2026-12'));
   });
   it("n'alerte pas quand seul l'ordre des lignes change", () => {
     // Deux hors grille du même jour : rien d'autre que l'ordre de saisie ne les départage.
-    const far = (driverId: string) => ({ ...E.quickToLines({ date: '2026-12-22', storeId: 'm1', driverId, quantities: { 'hors|c1_10': 1 }, prepared: 0 })[0], manualCents: 1500 });
+    const far = (driverId: string) => ({ ...E.quickToLines({ date: '2026-12-22', storeId: 'm1', driverId, quantities: { 'hors|simple': 1 }, prepared: 0 })[0], manualCents: 1500 });
     const two = { ...state, activity: [...state.activity, far('l1'), far('l2')] };
     const d = I.createDraft(two, 'c1', '2026-12', TODAY, 2000);
     const shuffled = { ...d.state, activity: [...d.state.activity].reverse() };
@@ -109,13 +109,14 @@ describe('factures', () => {
     const d = I.createDraft(state, 'c1', '2026-12', TODAY, 2000);
     const get = (s: typeof state) => s.invoices.find((i) => i.id === d.id)!;
     const s = I.editDraft(d.state, d.id, { lines: get(d.state).lines.map((l) => (l.activityId ? { ...l, unitCents: 2100 } : l)) });
-    expect([A.unpricedLines(state).length, A.unpricedLines(s).length]).toEqual([3, 1]);
+    expect([A.unpricedLines(state).length, A.unpricedLines(s).length]).toEqual([3, 0]);
     const again = get(I.syncDraft(s, d.id)).lines.filter((l) => l.activityId);
-    expect(again.map((l) => l.unitCents)).toEqual([2100, 2100]);
+    expect(again.map((l) => l.unitCents)).toEqual([2100, 2100, 2100]);
   });
   it("solde l'écart d'une facture payée sans toucher à ses lignes", () => {
-    const paid = state.invoices.find((i) => i.clientId === 'c2' && i.month === '2026-11')!;
-    const s = E.removeEntry(state, '2026-11-24', 'm2', 'l3');
+    const paid = state.invoices.find((i) => i.clientId === 'c2' && i.month === '2026-10')!;
+    const day = state.activity.find((l) => l.date.startsWith('2026-10') && state.stores.find((m) => m.id === l.storeId)!.clientId === 'c2')!;
+    const s = E.removeEntry(state, day.date, day.storeId, day.driverId);
     expect(I.invoicesToCorrect(s).map((i) => i.id)).toEqual([paid.id]);
     const done = I.settleGap(s, paid.id);
     expect(I.invoicesToCorrect(done)).toEqual([]);
@@ -134,26 +135,26 @@ describe('factures', () => {
     expect(paid.invoices.find((i) => i.id === draft.id)!.status).toBe('payee');
   });
   it('corrige un tarif qui commence le jour même et simule son effet', () => {
-    const wrong: TariffGrid = { ...structuredClone(state.grids[2]), id: 'x', startDate: TODAY, preparationCents: 9900 };
-    const s = addGrid(addGrid(state, wrong), { ...wrong, id: 'y', preparationCents: 350 });
+    const wrong: TariffGrid = { ...structuredClone(state.grids[0]), id: 'x', startDate: TODAY, preparationCents: 9900 };
+    const s = addGrid(addGrid(state, wrong), { ...wrong, id: 'y', preparationCents: 300 });
     expect(s.grids.filter((g) => g.startDate === TODAY).map((g) => g.id)).toEqual(['y']);
-    expect(s.grids).toHaveLength(4);
-    const same = simulateGrid(state, state.grids[2], TODAY);
+    expect(s.grids).toHaveLength(3);
+    const same = simulateGrid(state, state.grids[0], TODAY);
     expect(same.afterCents).toBe(same.beforeCents);
-    const prepared = [...stats.values()].filter((x) => x.storeId === 'm3' && x.date >= '2026-11-27').reduce((a, x) => a + x.prepared, 0);
-    const up = simulateGrid(state, s.grids[3], TODAY);
+    const prepared = [...stats.values()].filter((x) => Number(x.storeId.slice(1)) <= 5 && x.date >= '2026-11-27').reduce((a, x) => a + x.prepared, 0);
+    const up = simulateGrid(state, s.grids[2], TODAY);
     expect(up.afterCents - up.beforeCents).toBe(prepared * 100);
     // La journée en cours, incomplète, n'entre pas dans la simulation.
-    const withToday = E.applyEntry(state, E.quickToLines({ date: TODAY, storeId: 'm3', driverId: 'l5', quantities: { 'd0_3|c1_10': 9 }, prepared: 0 }));
-    expect(simulateGrid(withToday, s.grids[3], TODAY)).toEqual(up);
+    const withToday = E.applyEntry(state, E.quickToLines({ date: TODAY, storeId: 'm3', driverId: 'l5', quantities: { 'cargo-2h|simple': 9 }, prepared: 0 }));
+    expect(simulateGrid(withToday, s.grids[2], TODAY)).toEqual(up);
   });
   it('un nouveau tarif ne touche ni les mois passés ni les factures', () => {
-    const g: TariffGrid = { ...structuredClone(state.grids[2]), id: 'x', startDate: TODAY, preparationCents: 9900 };
+    const g: TariffGrid = { ...structuredClone(state.grids[0]), id: 'x', startDate: TODAY, preparationCents: 9900 };
     expect(checkNewGrid('2026-12-24', TODAY)).toContain('gardent leur prix');
     expect(checkNewGrid(TODAY, TODAY)).toBeNull();
     const s = addGrid(state, g);
     expect(A.buildStats(s)).toEqual(stats);
-    expect(I.buildInvoiceLines(s, 'c3', '2026-11')).toEqual(inv.lines);
+    expect(I.buildInvoiceLines(s, 'c1', '2026-11')).toEqual(inv.lines);
     expect(removeFutureGrid(s, 'x', TODAY)).toEqual(s);
   });
 });
@@ -172,7 +173,7 @@ describe('planning et véhicules', () => {
     expect(O.checkShift({ ...s, id: 'z', start: '10:00', end: '11:00' }, state.shifts)).toContain('déjà prévu');
     expect(O.checkShift({ ...s, start: '10:00', end: '09:00' }, [])).toContain('après');
     const v = state.vehicles[0];
-    expect(O.checkReading(v, TODAY, 48209, TODAY)).toContain('refusé');
-    expect(O.checkReading(v, TODAY, 48210, TODAY)).toBeNull();
+    expect(O.checkReading(v, TODAY, 21539, TODAY)).toContain('refusé');
+    expect(O.checkReading(v, TODAY, 21540, TODAY)).toBeNull();
   });
 });

@@ -2,12 +2,10 @@ import { useState } from 'react';
 import { holidayName, isSurchargeDay } from '../../domain/dates';
 import { cellKey, checkQuick, quickToLines, type QuickEntry } from '../../domain/entry';
 import { formatCents, formatInt } from '../../domain/money';
-import { BANDS, PARCEL_CLASSES, priceLine } from '../../domain/pricing';
-import type { ActivityLine, Band } from '../../domain/types';
+import { bandsOf, gridAt, OFF_GRID, PARCEL_CLASSES, priceLine } from '../../domain/pricing';
+import type { ActivityLine } from '../../domain/types';
 import { today, useDemo } from '../../state/store';
 import { Button, CountInput, Field, Notice, Panel } from '../ui';
-
-const ROWS: { id: Band | 'hors'; label: string }[] = [...BANDS, { id: 'hors', label: 'plus de 10 km' }];
 
 export function QuickPanel({ initialDate, initialDriverId, onSubmit }: { initialDate: string; initialDriverId: string; onSubmit: (lines: ActivityLine[]) => void }) {
   const state = useDemo();
@@ -24,7 +22,11 @@ export function QuickPanel({ initialDate, initialDriverId, onSubmit }: { initial
 
   const store = stores.find((s) => s.id === entry.storeId);
   const deliveries = Object.values(entry.quantities).reduce((a, b) => a + b, 0);
-  const far = PARCEL_CLASSES.reduce((a, c) => a + (entry.quantities[cellKey('hors', c.id)] ?? 0), 0);
+  const far = PARCEL_CLASSES.reduce((a, c) => a + (entry.quantities[cellKey(OFF_GRID, c.id)] ?? 0), 0);
+  const delivery = store && entry.date ? gridAt(state.grids, store.clientId, entry.date)?.delivery : undefined;
+  const rows = [...(delivery ? bandsOf(delivery) : []), { id: OFF_GRID, label: 'Hors grille' }];
+  /** Les tranches dépendent du donneur d'ordre : en changer vide le tableau. */
+  const keepFor = (storeId: string) => (stores.find((s) => s.id === storeId)?.clientId === store?.clientId ? {} : { quantities: {} });
   const prices = store && entry.date ? quickToLines(entry).map((l) => priceLine(l, store.clientId, state.grids)) : [];
   const noTariff = prices.some((p) => p.status === 'sans-tarif');
   const total = prices.reduce((a, p) => a + p.totalCents, 0);
@@ -48,13 +50,13 @@ export function QuickPanel({ initialDate, initialDriverId, onSubmit }: { initial
         <Field label="Magasin">
           <select className="field" value={entry.storeId} onChange={(e) => {
             const storeId = e.target.value;
-            change({ storeId, driverId: drivers.find((d) => d.id === entry.driverId)?.storeId === storeId ? entry.driverId : '' });
+            change({ storeId, ...keepFor(storeId), driverId: drivers.find((d) => d.id === entry.driverId)?.storeId === storeId ? entry.driverId : '' });
           }}><option value="">Choisir…</option>{stores.map(option)}</select>
         </Field>
         <Field label="Livreur">
           <select className="field" value={entry.driverId} onChange={(e) => {
             const d = drivers.find((x) => x.id === e.target.value);
-            change({ driverId: e.target.value, ...(!entry.storeId && d && stores.some((s) => s.id === d.storeId) ? { storeId: d.storeId } : {}) });
+            change({ driverId: e.target.value, ...(!entry.storeId && d && stores.some((s) => s.id === d.storeId) ? { storeId: d.storeId, ...keepFor(d.storeId) } : {}) });
           }}>
             <option value="">Choisir…</option>
             {own.length ? <><optgroup label="Magasin habituel">{own.map(option)}</optgroup><optgroup label="Autres livreurs">{others.map(option)}</optgroup></> : drivers.map(option)}
@@ -64,16 +66,16 @@ export function QuickPanel({ initialDate, initialDriverId, onSubmit }: { initial
 
       <div className="mt-5 grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div>
-          <table className="table-base">
+          {!store ? <p className="text-muted">Choisissez un magasin : les prestations proposées dépendent de son donneur d'ordre.</p> : <table className="table-base max-sm:[&_td]:px-1 max-sm:[&_th]:px-1">
             <caption className="mb-1 text-left text-sm font-semibold">Nombre de livraisons</caption>
-            <thead><tr><th>Distance</th>{PARCEL_CLASSES.map((c) => <th key={c.id} className="text-right!">{c.label}</th>)}</tr></thead>
-            <tbody>{ROWS.map((b) => (
+            <thead><tr><th>Prestation</th>{PARCEL_CLASSES.map((c) => <th key={c.id} className="text-right!">{c.label}</th>)}</tr></thead>
+            <tbody>{rows.map((b) => (
               <tr key={b.id}>
-                <th scope="row" className="text-base! text-ink!"><span className="block first-letter:uppercase">{b.label}</span>{b.id === 'hors' && <span className="block text-sm font-normal text-muted">Hors grille, prix à saisir</span>}</th>
-                {PARCEL_CLASSES.map((c) => { const k = cellKey(b.id, c.id); return (
+                <th scope="row" className="text-base! text-ink!"><span className="block">{b.label}</span>{b.id === OFF_GRID && <span className="block text-sm font-normal text-muted">Prix à saisir</span>}</th>
+                {PARCEL_CLASSES.map((c) => { const k = cellKey(b.id, c.id); return b.id !== OFF_GRID && delivery?.[b.id]?.[c.id] === undefined ? <td key={c.id} className="num text-muted">–</td> : (
                   <td key={c.id}><CountInput className="ml-auto block max-w-28 text-xl! font-semibold" label={`${b.label}, ${c.label}`} value={entry.quantities[k] ?? 0} onChange={(n) => change({ quantities: { ...entry.quantities, [k]: n } })} /></td>); })}
               </tr>))}</tbody>
-          </table>
+          </table>}
           <div className="mt-4 flex items-center justify-between gap-4 px-3">
             <span className="font-semibold">Commandes préparées</span>
             <CountInput className="max-w-28 text-xl! font-semibold" label="Commandes préparées" value={entry.prepared} onChange={(prepared) => change({ prepared })} />

@@ -5,8 +5,12 @@ export type Month = string;
 /** Montant en centimes entiers. */
 export type Cents = number;
 
-export type Band = 'd0_3' | 'd3_6' | 'd6_10';
-export type ParcelClass = 'c1_10' | 'c11p';
+export type Mode = 'pieton' | 'cargo' | 'electrique' | 'thermique';
+/** Délai promis au client final. */
+export type Slot = '1h' | '2h' | 'rdv' | 'h3';
+/** Tranche tarifaire : un mode, un délai et une distance. Liste dans pricing.ts. */
+export type Band = string;
+export type ParcelClass = 'simple' | 'volumineuse' | 'lourde';
 export type Profile = 'direction' | 'exploitant';
 
 export interface Brand { id: string; name: string }
@@ -29,7 +33,8 @@ export interface TariffGrid {
   id: string;
   clientId: string;
   startDate: IsoDate;
-  delivery: Record<ParcelClass, Record<Band, Cents>>;
+  /** Seules les tranches vendues à ce donneur d'ordre y figurent. Une case absente est hors grille. */
+  delivery: Record<Band, Partial<Record<ParcelClass, Cents>>>;
   preparationCents: Cents;
   /** Majoration dimanche et férié, en points de base (2500 = 25 %). */
   surchargeBp: number;
@@ -44,9 +49,10 @@ export interface ActivityLine {
   /** Import seulement. */
   orderNo?: string;
   distanceM?: number;
+  /** Nombre de bacs. */
   parcels?: number;
   /** Absent sur une ligne qui ne porte que des préparations. */
-  band?: Band | 'hors';
+  band?: Band;
   parcelClass?: ParcelClass;
   deliveries: number;
   prepared: number;

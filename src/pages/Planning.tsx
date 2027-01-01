@@ -26,12 +26,16 @@ export default function Planning() {
   /** Au téléphone, un seul jour à la fois (0 = lundi). */
   const [shownDay, setShownDay] = useState(weekday(today));
   const [editing, setEditing] = useState<{ shift: Shift; isNew: boolean } | null>(null);
+  /** Magasins sans livreur habituel que l'on veut quand même planifier. */
+  const [opened, setOpened] = useState<string[]>([]);
   const [hoursOf, setHoursOf] = useState<Store | null>(null);
 
   const days = range(monday, addDays(monday, 6));
   const inWeek = (s: Shift, start: string) => s.date >= start && s.date <= addDays(start, 6);
   const week = state.shifts.filter((s) => inWeek(s, monday));
   const stores = state.stores.filter((s) => !s.archived);
+  /** Magasins sans livreur habituel ni créneau cette semaine : pas d'alerte de couverture pour eux. */
+  const shared = stores.filter((s) => !state.drivers.some((d) => !d.archived && d.storeId === s.id) && !week.some((x) => x.storeId === s.id) && !opened.includes(s.id));
   const usable = (s: Shift) => stores.some((x) => x.id === s.storeId) && state.drivers.some((d) => d.id === s.driverId && !d.archived);
   const previous = state.shifts.filter((s) => inWeek(s, addDays(monday, -7)) && usable(s));
   const isEmpty = !week.some((s) => stores.some((x) => x.id === s.storeId));
@@ -53,7 +57,7 @@ export default function Planning() {
 
     {stores.length > 0 && <div role="group" aria-label="Jour affiché" className="sticky top-0 z-10 -mx-4 mb-4 grid grid-cols-7 gap-1 bg-white px-4 py-2 sm:hidden">
       {days.map((date, i) => {
-        const gap = stores.some((s) => uncovered(s.hours[i], week.filter((x) => x.storeId === s.id && x.date === date)).length > 0);
+        const gap = stores.some((s) => !shared.includes(s) && uncovered(s.hours[i], week.filter((x) => x.storeId === s.id && x.date === date)).length > 0);
         return <button key={date} type="button" aria-pressed={i === shownDay} aria-label={`${formatLong(date)}${gap ? ', personne prévu sur une partie de la journée' : ''}`} onClick={() => setShownDay(i)}
           className={cx('relative flex min-h-13 flex-col items-center justify-center rounded-xl text-[13px]', i === shownDay ? 'bg-primary text-white' : date === today ? 'bg-primary-soft text-primary' : 'bg-page text-ink')}>
           <span className="first-letter:uppercase">{WEEKDAYS[i].slice(0, 3)}</span><span className="text-base leading-tight font-semibold">{Number(date.slice(8))}</span>
@@ -68,7 +72,11 @@ export default function Planning() {
     </Empty></Panel></div>}
 
     <div className="space-y-4">
-      {stores.map((store) => {
+      {shared.length > 0 && <Panel title="Magasins sans livreur habituel">
+        <p className="text-muted">Ils sont desservis par les livreurs des autres magasins. Choisissez-en un pour lui prévoir ses propres créneaux.</p>
+        <div className="mt-2 flex flex-wrap gap-2">{shared.map((s) => <Button key={s.id} aria-label={`Planifier ${s.name}`} onClick={() => setOpened([...opened, s.id])}>{s.name}</Button>)}</div>
+      </Panel>}
+      {stores.filter((s) => !shared.includes(s)).map((store) => {
         const own = week.filter((s) => s.storeId === store.id);
         const drivers = state.drivers.filter((d) => (!d.archived && d.storeId === store.id) || own.some((s) => s.driverId === d.id));
         const gaps = days.flatMap((date) => {

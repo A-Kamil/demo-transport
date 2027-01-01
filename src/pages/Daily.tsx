@@ -2,11 +2,11 @@ import { Fragment, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Avatar, Button, buttonClass, CountInput, cx, DateStepper, Empty, Field, Modal, Notice, PageHeader, Panel, RateBadge } from '../components/ui';
 import { demo } from '../config/demo';
-import { lastActualDate, statKey, totals, whatsappReport, type DayStat } from '../domain/activity';
+import { dayKey, deliveriesPerDay, expectedOn, lastActualDate, statKey, targetShare, totals, whatsappReport, type DayStat } from '../domain/activity';
 import { addDays, formatDate, formatLong, holidayName } from '../domain/dates';
 import { issuedInvoicesFor, removeEntry } from '../domain/entry';
 import { formatCents, formatInt } from '../domain/money';
-import { bandLabel, classLabel, priceLine } from '../domain/pricing';
+import { bandLabel, classLabel, OFF_GRID, priceLine } from '../domain/pricing';
 import type { Driver, Store } from '../domain/types';
 import { today, update, useDemo, useStats } from '../state/store';
 
@@ -30,6 +30,8 @@ export default function Daily() {
   const go = (d: string) => { if (d && d <= today) setParams({ date: d }, { replace: true }); };
 
   const day = [...stats.values()].filter((s) => s.date === date);
+  const perDay = deliveriesPerDay(day);
+  const expected = expectedOn(state);
   const hasEntry = new Set(day.map((s) => s.driverId));
   const groups = state.stores.map((store) => {
     const rows: { driver: Driver; stat: DayStat | null }[] = [];
@@ -37,7 +39,7 @@ export default function Daily() {
       const stat = stats.get(statKey(date, store.id, driver.id)) ?? null;
       if (stat) rows.push({ driver, stat });
       // Un livreur déjà saisi dans un autre magasin ce jour-là n'est pas « sans saisie » ici.
-      else if (!store.archived && !driver.archived && driver.storeId === store.id && !hasEntry.has(driver.id)) rows.push({ driver, stat: null });
+      else if (!store.archived && !driver.archived && driver.storeId === store.id && !hasEntry.has(driver.id) && expected(driver.id, date)) rows.push({ driver, stat: null });
     }
     return { store, rows, total: totals(day, state.drivers, date, date, store.id) };
   }).filter((g) => g.rows.length);
@@ -72,7 +74,7 @@ export default function Daily() {
                     <th scope="rowgroup" className="text-base! text-ink!">{store.name}</th>
                     <td className="num">{total.rate === null ? '–' : formatInt(total.deliveries)}</td>
                     <td className="num">{total.rate === null ? '–' : formatInt(total.prepared)}</td>
-                    <td className="num hidden sm:table-cell">{total.targets || '–'}</td>
+                    <td className="num hidden sm:table-cell">{total.targets ? formatInt(total.targets) : '–'}</td>
                     <td>{total.rate !== null && <RateBadge rate={total.rate} />}</td>
                   </tr>
                   {rows.map(({ driver, stat }) => (
@@ -82,7 +84,7 @@ export default function Daily() {
                         : driver.name}</span></td>
                       {stat ? <>
                         <td className="num text-lg font-semibold">{stat.deliveries}</td><td className="num">{stat.prepared}</td>
-                        <td className="num hidden sm:table-cell">{driver.dailyTarget}</td><td><RateBadge rate={stat.deliveries / driver.dailyTarget} /></td>
+                        <td className="num hidden sm:table-cell">{formatInt(targetShare(stat, driver.dailyTarget, perDay))}</td><td><RateBadge rate={perDay.get(dayKey(stat))! / driver.dailyTarget} /></td>
                       </> : <>
                         <td className="num">–</td><td className="num">–</td><td className="num hidden sm:table-cell">{driver.dailyTarget}</td>
                         <td>Pas de saisie<br className="sm:hidden" /> <Link className="font-semibold text-primary underline underline-offset-4" to={`/saisie?mode=tranche&date=${date}&livreur=${driver.id}`}>Saisir</Link></td>
@@ -92,11 +94,11 @@ export default function Daily() {
                 </Fragment>
               ))}
             </tbody>
-            <tfoot><tr className="text-lg font-semibold"><td>Total</td><td className="num">{formatInt(all.deliveries)}</td><td className="num">{formatInt(all.prepared)}</td><td className="num hidden sm:table-cell">{all.targets}</td><td>{all.rate !== null && <RateBadge rate={all.rate} />}</td></tr></tfoot>
+            <tfoot><tr className="text-lg font-semibold"><td>Total</td><td className="num">{formatInt(all.deliveries)}</td><td className="num">{formatInt(all.prepared)}</td><td className="num hidden sm:table-cell">{formatInt(all.targets)}</td><td>{all.rate !== null && <RateBadge rate={all.rate} />}</td></tr></tfoot>
           </table>
         </div>
       )}
-      {day.length > 0 && <p className="mt-3 text-sm text-muted">Activité = livraisons ÷ objectif du jour. Faible sous 60 %, à surveiller de 60 à moins de 85 %, bon à partir de 85 %.</p>}
+      {day.length > 0 && <p className="mt-3 text-sm text-muted">Activité = livraisons du livreur dans la journée ÷ son objectif. S'il passe par plusieurs magasins, son objectif est réparti entre eux. Faible sous 60 %, à surveiller de 60 à moins de 85 %, bon à partir de 85 %.</p>}
     </Panel>
 
     {open?.driver && open.store && <DriverDetail driver={open.driver} store={open.store} date={date} onClose={() => setDetail(null)} />}
@@ -115,6 +117,7 @@ function DriverDetail({ driver, store, date, onClose }: { driver: Driver; store:
   const orders = priced.filter((x) => x.line.origin === 'import');
   const slices = priced.filter((x) => x.line.origin === 'saisie');
   const deliveries = priced.reduce((a, x) => a + x.line.deliveries, 0);
+  const dayTotal = state.activity.reduce((a, l) => a + (l.date === date && l.driverId === driver.id ? l.deliveries : 0), 0);
   const missing = priced.some((x) => x.price.status === 'hors-grille');
   const amount = (p: (typeof priced)[number]['price']) => (p.status === 'hors-grille' ? 'Hors grille, prix à saisir' : p.status === 'sans-tarif' ? 'Aucun tarif' : formatCents(p.totalCents));
 
@@ -127,7 +130,7 @@ function DriverDetail({ driver, store, date, onClose }: { driver: Driver; store:
       {removing && <div className="mb-4"><Notice tone="warn">Les {deliveries} livraisons de {driver.name} du {formatDate(date)} seront effacées, prix hors grille compris.{issued.length > 0 && ` La facture ${issued[0].number} est déjà émise : elle ne changera pas toute seule.`}</Notice></div>}
       <div className="mb-4 flex flex-wrap items-end gap-x-6 gap-y-3">
         <p><span className="block text-sm text-muted">Livraisons</span><span className="figure">{deliveries}</span></p>
-        <p className="pb-1"><RateBadge rate={deliveries / driver.dailyTarget} /></p>
+        <p className="pb-1"><RateBadge rate={dayTotal / driver.dailyTarget} />{dayTotal !== deliveries && <span className="block text-sm text-muted">{dayTotal} livraisons sur la journée, tous magasins</span>}</p>
         {money && <p><span className="block text-sm text-muted">Total HT{missing && ', hors prix à saisir'}</span><span className="figure">{formatCents(priced.reduce((a, x) => a + x.price.totalCents, 0))}</span></p>}
         <div className="w-44"><Field label="Objectif par jour">
           <CountInput label="Objectif par jour" max={99} value={target} onChange={(n) => {
@@ -140,9 +143,9 @@ function DriverDetail({ driver, store, date, onClose }: { driver: Driver; store:
       <p className="mb-3 text-sm text-muted">L'objectif s'applique à toutes les journées de ce livreur, passées comprises.</p>
 
       {orders.length > 0 && <div className="overflow-x-auto"><table className="table-base max-sm:[&_td]:px-1 max-sm:[&_th]:px-1">
-        <thead><tr><th>N° de commande</th><th className="num">Distance</th><th className="num">Colis</th><th>Préparée</th>{money && <th className="num">Prix HT</th>}</tr></thead>
+        <thead><tr><th>N° de commande</th><th>Prestation</th><th className="num">Distance</th><th className="num">Bacs</th><th>Préparée</th>{money && <th className="num">Prix HT</th>}</tr></thead>
         <tbody>{orders.map(({ line: l, price }) => (
-          <tr key={l.id}><td>{l.orderNo}</td><td className="num">{km(l.distanceM ?? 0)}</td><td className="num">{l.parcels}</td><td>{l.prepared ? 'Oui' : 'Non'}</td>
+          <tr key={l.id}><td>{l.orderNo}</td><td>{l.band === OFF_GRID ? '–' : bandLabel(l.band!)}</td><td className="num">{km(l.distanceM ?? 0)}</td><td className="num">{l.parcels}</td><td>{l.prepared ? 'Oui' : 'Non'}</td>
             {money && <td className={cx('num', price.status !== 'ok' && 'font-semibold text-warn')}>{amount(price)}</td>}</tr>))}</tbody>
       </table></div>}
 
@@ -151,7 +154,7 @@ function DriverDetail({ driver, store, date, onClose }: { driver: Driver; store:
         <div className="overflow-x-auto"><table className="table-base max-sm:[&_td]:px-1 max-sm:[&_th]:px-1">
           <thead><tr><th>Tranche</th><th className="num">Quantité</th>{money && <th className="num">Total HT</th>}</tr></thead>
           <tbody>{slices.map(({ line: l, price }) => (
-            <tr key={l.id}><td>{l.band && l.parcelClass ? `Livraisons ${bandLabel(l.band)}, ${classLabel(l.parcelClass)}` : 'Commandes préparées'}</td><td className="num">{l.deliveries || l.prepared}</td>
+            <tr key={l.id}><td>{l.band && l.parcelClass ? `${bandLabel(l.band).replace(/^h/, 'H')}, ${classLabel(l.parcelClass)}` : 'Commandes préparées'}</td><td className="num">{l.deliveries || l.prepared}</td>
               {money && <td className={cx('num', price.status !== 'ok' && 'font-semibold text-warn')}>{amount(price)}</td>}</tr>))}</tbody>
         </table></div>
       </>}

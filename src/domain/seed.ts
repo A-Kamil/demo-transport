@@ -1,11 +1,11 @@
-import { demo, type DriverPattern } from '../config/demo';
+import { demo, type OrderMix } from '../config/demo';
 import { addDays, addMonths, diffDays, holidayName, monthOf, monthStart, range, weekday, weekStart, formatDate, monthEnd } from './dates';
 import { IMPORT_COLUMNS, type Cell } from './importer';
-import { createDraft, issueInvoice, payInvoice } from './invoices';
-import { bandOf, classOf } from './pricing';
-import type { ActivityLine, DemoState, IsoDate, Shift, Store } from './types';
+import { buildInvoiceLines, createDraft, issueInvoice, payInvoice } from './invoices';
+import { bandOf, classOf, MODES, OFF_GRID, SLOTS } from './pricing';
+import type { ActivityLine, DemoState, IsoDate, Mode, Shift, Slot, Store } from './types';
 
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 /** État relu du navigateur, ou null s'il est absent, illisible ou d'une version précédente. */
 export function parseSaved(raw: string | null): DemoState | null {
@@ -29,28 +29,58 @@ export function rng(seed: string): () => number {
 }
 const between = (r: () => number, a: number, b: number) => a + Math.floor(r() * (b - a + 1));
 
-function volume(pattern: DriverPattern, r: () => number, date: IsoDate, today: IsoDate): number {
-  if (pattern === 'faible') return between(r, 10, 11); // sous 60 % de l'objectif : toujours rouge
-  if (pattern === 'normal') return between(r, 15, 21);
-  // Magasin en forte hausse : montée progressive sur les 35 derniers jours.
-  const progress = Math.max(0, Math.min(1, 1 - diffDays(today, date) / 35));
-  return Math.min(24, between(r, 11, 14) + Math.round(progress * 10));
+type DemoDriver = (typeof demo.drivers)[number];
+/** Commande générée : le mode et le délai servent au fichier d'exemple, la ligne d'activité n'en garde que la tranche. */
+interface Order { line: ActivityLine; mode: Mode; slot: Slot }
+
+/** Part du travail qu'un livreur prend dans son magasin. */
+function capacity(driver: DemoDriver, date: IsoDate, today: IsoDate): number {
+  if (driver.pattern === 'faible') return 0.3;
+  // Livreur en forte hausse : montée progressive sur les 35 derniers jours.
+  if (driver.pattern === 'hausse') return 0.35 + 1.05 * Math.max(0, Math.min(1, 1 - diffDays(today, date) / 35));
+  return 1;
+}
+/** Les renforts ne viennent que le vendredi et le samedi. */
+const worksOn = (driver: DemoDriver, date: IsoDate) => driver.pattern !== 'renfort' || weekday(date) === 4 || weekday(date) === 5;
+
+function drawOrder(mix: OrderMix[], r: () => number) {
+  let pick = r() * mix.reduce((a, m) => a + m.share, 0);
+  const m = mix.find((x) => (pick -= x.share) < 0) ?? mix[mix.length - 1];
+  const size = r();
+  const wanted = size < 0.82 ? between(r, 1, 8) : size < 0.94 ? between(r, 9, 12) : between(r, 13, 20);
+  return { mode: m.mode, slot: m.slot, distanceM: between(r, m.from, m.to) * 100, parcels: wanted <= m.maxParcels ? wanted : between(r, 1, Math.min(8, m.maxParcels)) };
 }
 
-/** Journée d'un livreur. Dépend de la date et du livreur, donc stable d'une réinitialisation à l'autre. */
-function dayLines(driver: (typeof demo.drivers)[number], date: IsoDate, today: IsoDate): ActivityLine[] {
-  const r = rng(`${demo.seed}|${date}|${driver.id}`);
-  const count = volume(driver.pattern, r, date, today);
-  return Array.from({ length: count }, (_, i) => {
-    const zone = r();
-    const km10 = zone < 0.4 ? between(r, 5, 30) : zone < 0.78 ? between(r, 31, 60) : between(r, 61, 100);
-    const parcels = r() < 0.75 ? between(r, 1, 10) : between(r, 11, 22);
-    const orderNo = `C${date.slice(2).replace(/-/g, '')}-${driver.id.slice(1)}${String(i + 1).padStart(2, '0')}`;
-    return {
-      id: `i-${date}-${driver.storeId}-${driver.id}-${orderNo}`, date, storeId: driver.storeId, driverId: driver.id, origin: 'import' as const, orderNo,
-      distanceM: km10 * 100, parcels, band: bandOf(km10 * 100), parcelClass: classOf(parcels), deliveries: 1, prepared: r() < 0.6 ? 1 : 0,
-    };
-  });
+/** Journée de toute l'équipe. Ne dépend que de la date et des livreurs présents, donc stable d'une réinitialisation à l'autre. */
+function dayOrders(date: IsoDate, today: IsoDate, drivers: DemoDriver[], stores = demo.stores): Order[] {
+  const load = new Map(drivers.map((d) => [d.id, 0]));
+  const orders: Order[] = [];
+  const give = (team: DemoDriver[], count: number) => {
+    const cost = (d: DemoDriver) => (load.get(d.id)! + count) / capacity(d, date, today);
+    const best = team.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+    load.set(best.id, load.get(best.id)! + count);
+    return best;
+  };
+  // D'abord les magasins qui ont leurs livreurs, puis les autres, confiés aux moins chargés.
+  const teamOf = (storeId: string) => drivers.filter((d) => d.storeId === storeId);
+  for (const store of [...stores].sort((a, b) => Number(!teamOf(a.id).length) - Number(!teamOf(b.id).length))) {
+    const r = rng(`${demo.seed}|${date}|${store.id}`);
+    const count = Math.floor(store.volume * demo.weekdayFactors[weekday(date)] * (0.85 + 0.3 * r()) + r());
+    const own = teamOf(store.id);
+    // Hors de son magasin, un livreur prend une tournée entière plutôt qu'une commande isolée.
+    const batch = own.length ? 1 : 7;
+    let driver: DemoDriver | null = null;
+    for (let i = 0; i < count; i++) {
+      if (!driver || i % batch === 0) driver = give(own.length ? own : drivers, Math.min(batch, count - i));
+      const { mode, slot, distanceM, parcels } = drawOrder(demo.mixes[store.clientId], r);
+      const orderNo = `C${date.slice(2).replace(/-/g, '')}-${store.id.slice(1)}${String(i + 1).padStart(2, '0')}`;
+      orders.push({ mode, slot, line: {
+        id: `i-${date}-${store.id}-${driver.id}-${orderNo}`, date, storeId: store.id, driverId: driver.id, origin: 'import', orderNo,
+        distanceM, parcels, band: bandOf(demo.tariffs[store.clientId].delivery, mode, slot, distanceM, parcels), parcelClass: classOf(parcels), deliveries: 1, prepared: r() < 0.6 ? 1 : 0,
+      } });
+    }
+  }
+  return orders;
 }
 
 /** Dernier dimanche du mois précédent : le dimanche travaillé, visible sur la facture à émettre. */
@@ -58,6 +88,9 @@ export function workedSunday(today: IsoDate): IsoDate {
   const end = monthEnd(addMonths(monthOf(today), -1));
   return addDays(end, -((weekday(end) + 1) % 7));
 }
+
+/** Magasins ouverts le dimanche travaillé. */
+const SUNDAY_STORES = ['m4', 'm5'];
 
 function seedActivity(today: IsoDate): ActivityLine[] {
   const days = range(addDays(today, -demo.historyDays), addDays(today, -1));
@@ -68,33 +101,35 @@ function seedActivity(today: IsoDate): ActivityLine[] {
   for (const date of days) {
     const sundayShift = date === sunday;
     if (!sundayShift && !workdays.includes(date)) continue;
-    for (const driver of demo.drivers) {
-      if (sundayShift && driver.storeId === 'm2') continue;
-      if (date === gap && driver.id === 'l2') continue; // saisie manquante visible
-      lines.push(...dayLines(driver, date, today));
-    }
+    const drivers = demo.drivers.filter((d) => (sundayShift ? SUNDAY_STORES.includes(d.storeId) && d.pattern !== 'renfort' : worksOn(d, date))
+      && !(date === gap && d.id === 'l2')); // saisie manquante visible
+    const stores = sundayShift ? demo.stores.filter((s) => SUNDAY_STORES.includes(s.id)) : demo.stores;
+    lines.push(...dayOrders(date, today, drivers, stores).map((o) => o.line));
   }
   // Trois livraisons hors grille récentes, seulement dans le mois en cours (les mois passés sont facturés).
   const recent = workdays.slice(-4).filter((d) => d >= monthStart(monthOf(today)));
-  ([['l1', 10400], ['l3', 11200], ['l1', 12700]] as const).forEach(([driverId, distanceM], i) => {
-    const line = lines.find((l) => l.date === recent[i] && l.driverId === driverId);
-    if (line) Object.assign(line, { distanceM, band: bandOf(distanceM) });
+  ([['m1', 10400], ['m2', 11200], ['m1', 12700]] as const).forEach(([storeId, distanceM], i) => {
+    const line = lines.find((l) => l.date === recent[i] && l.storeId === storeId);
+    if (line) Object.assign(line, { distanceM, band: OFF_GRID });
   });
   return lines;
 }
 
-function seedShifts(today: IsoDate, stores: Store[]): Shift[] {
+/** De tout l'historique à la semaine prochaine. Sert aussi à repérer les saisies oubliées. */
+function seedShifts(today: IsoDate): Shift[] {
   const monday = weekStart(today);
   const shifts: Shift[] = [];
-  for (const date of range(monday, addDays(monday, 13))) {
+  for (const date of range(weekStart(addDays(today, -demo.historyDays)), addDays(monday, 13))) {
     if (weekday(date) === 6) continue;
-    for (const store of stores) {
-      demo.drivers.filter((d) => d.storeId === store.id).forEach((d, i) => {
-        // Deux absences prévues, pour montrer l'alerte de couverture.
-        if (d.id === 'l4' && date === addDays(monday, 5)) return;
-        if (d.id === 'l5' && date === addDays(monday, 9)) return;
-        shifts.push({ id: `p-${date}-${d.id}`, date, storeId: store.id, driverId: d.id, ...(i % 2 ? { start: '14:00', end: '20:00' } : { start: '09:00', end: '15:00' }) });
-      });
+    const perStore = new Map<string, number>();
+    for (const d of demo.drivers) {
+      const rank = perStore.get(d.storeId) ?? 0;
+      perStore.set(d.storeId, rank + 1);
+      if (!worksOn(d, date)) continue;
+      // Deux absences prévues la semaine prochaine, pour montrer l'alerte de couverture.
+      if ((d.id === 'l4' && date === addDays(monday, 8)) || (d.id === 'l5' && date === addDays(monday, 11))) continue;
+      const hours = d.pattern === 'renfort' ? { start: '11:00', end: '18:00' } : rank % 2 ? { start: '14:00', end: '20:00' } : { start: '09:00', end: '15:00' };
+      shifts.push({ id: `p-${date}-${d.id}`, date, storeId: d.storeId, driverId: d.id, ...hours });
     }
   }
   return shifts;
@@ -102,7 +137,7 @@ function seedShifts(today: IsoDate, stores: Store[]): Shift[] {
 
 export function createInitialState(today: IsoDate): DemoState {
   const historyStart = addDays(today, -demo.historyDays);
-  const stores: Store[] = demo.stores.map((s) => ({
+  const stores: Store[] = demo.stores.map(({ volume: _volume, ...s }) => ({
     ...s, archived: false, inventory: { ...demo.inventory[s.id] },
     hours: Array.from({ length: 7 }, (_, i) => (i === 6 ? null : { ...demo.openingHours })),
   }));
@@ -115,20 +150,20 @@ export function createInitialState(today: IsoDate): DemoState {
     grids: demo.clients.map((c) => ({ id: `g-${c.id}-0`, clientId: c.id, startDate: monthStart(monthOf(historyStart)), ...structuredClone(demo.tariffs[c.id]) })),
     activity: seedActivity(today),
     invoices: [],
-    shifts: seedShifts(today, stores),
+    shifts: seedShifts(today),
     vehicles: demo.vehicles.map(({ km, ...v }) => ({
       ...v, readings: [{ date: addDays(today, -21), km: km - (v.type === 'velo-cargo' ? 160 : 940) }, { date: addDays(today, -7), km }],
     })),
   };
-  // Mois terminés : tout est payé, sauf le dernier (une facture émise, une payée, une à émettre).
+  // Mois terminés : tout est payé, sauf le dernier (une facture émise, une à émettre).
   const lastMonth = addMonths(monthOf(today), -1);
   for (let m = monthOf(historyStart); m <= lastMonth; m = addMonths(m, 1)) {
     for (const c of demo.clients) {
-      if (m === lastMonth && c.kind === 'intermediaire') continue;
+      if ((m === lastMonth && c.id === 'c1') || !buildInvoiceLines(state, c.id, m).length) continue;
       const { state: drafted, id } = createDraft(state, c.id, m, today, demo.defaultVatBp);
       const wanted = addDays(monthStart(addMonths(m, 1)), 1);
       state = issueInvoice(drafted, id, wanted < today ? wanted : today, demo.invoicePrefix);
-      if (m < lastMonth || c.id === 'c2') {
+      if (m < lastMonth) {
         const paid = addDays(wanted, 12);
         state = payInvoice(state, id, paid < today ? paid : today);
       }
@@ -140,12 +175,13 @@ export function createInitialState(today: IsoDate): DemoState {
 /** Fichier d'exemple : la journée d'aujourd'hui (lendemain du dernier jour généré), avec deux erreurs et un hors grille. */
 export function sampleRows(today: IsoDate): Cell[][] {
   const name = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)!.name;
-  const lines = demo.drivers.flatMap((d) => dayLines(d, today, today));
-  const rows: Cell[][] = lines.map((l, i) => [
-    formatDate(today), name(demo.stores, l.storeId), name(demo.drivers, l.driverId), l.orderNo!,
-    String((i === 7 ? 10400 : l.distanceM!) / 1000).replace('.', ','), l.parcels!, l.prepared ? 'oui' : 'non',
+  const label = (list: { id: string; label: string }[], id: string) => list.find((x) => x.id === id)!.label;
+  const team = demo.drivers.filter((d) => worksOn(d, today));
+  const rows: Cell[][] = dayOrders(today, today, team).map(({ line: l, mode, slot }, i) => [
+    formatDate(today), name(demo.stores, l.storeId), name(demo.drivers, l.driverId), l.orderNo!, label(MODES, mode), label(SLOTS, slot),
+    String((i === 7 ? 24000 : l.distanceM!) / 1000).replace('.', ','), l.parcels!, l.prepared ? 'oui' : 'non',
   ]);
-  rows.splice(4, 0, [formatDate(today), 'Magasin 9', demo.drivers[0].name, 'C-ERREUR-1', '2,4', 3, 'oui']);
-  rows.splice(12, 0, [formatDate(today), demo.stores[0].name, demo.drivers[0].name, 'C-ERREUR-2', 'inconnue', 5, 'non']);
+  rows.splice(4, 0, [formatDate(today), 'Magasin inconnu', demo.drivers[0].name, 'C-ERREUR-1', 'Cargo cycle', '2H', '2,4', 3, 'oui']);
+  rows.splice(12, 0, [formatDate(today), demo.stores[0].name, demo.drivers[0].name, 'C-ERREUR-2', 'Cargo cycle', '2H', 'inconnue', 5, 'non']);
   return [IMPORT_COLUMNS, ...rows];
 }

@@ -6,17 +6,17 @@ export interface QuickEntry {
   date: IsoDate;
   storeId: string;
   driverId: string;
-  /** Clé : « tranche|classe de colis ». */
+  /** Clé : « tranche|nombre de bacs ». */
   quantities: Record<string, number>;
   prepared: number;
 }
-export const cellKey = (band: Band | 'hors', cls: ParcelClass) => `${band}|${cls}`;
+export const cellKey = (band: Band, cls: ParcelClass) => `${band}|${cls}`;
 
 export function quickToLines(e: QuickEntry): ActivityLine[] {
   const base = { date: e.date, storeId: e.storeId, driverId: e.driverId, origin: 'saisie' as const };
   const id = (k: string) => `s-${statKey(e.date, e.storeId, e.driverId)}-${k}`;
   const lines: ActivityLine[] = Object.entries(e.quantities).filter(([, q]) => q > 0).map(([k, q]) => {
-    const [band, parcelClass] = k.split('|') as [Band | 'hors', ParcelClass];
+    const [band, parcelClass] = k.split('|') as [Band, ParcelClass];
     return { ...base, id: id(k), band, parcelClass, deliveries: q, prepared: 0 };
   });
   if (e.prepared > 0) lines.push({ ...base, id: id('prep'), deliveries: 0, prepared: e.prepared });

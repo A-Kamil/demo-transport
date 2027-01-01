@@ -33,18 +33,31 @@ export function buildStats(state: Pick<DemoState, 'activity' | 'stores' | 'grids
 
 export interface Totals { deliveries: number; prepared: number; revenueCents: Cents; targets: number; rate: number | null }
 
+/** Livraisons d'un livreur sur la journée, tous magasins confondus. */
+export const dayKey = (s: Pick<DayStat, 'date' | 'driverId'>) => `${s.date}|${s.driverId}`;
+export function deliveriesPerDay(stats: Iterable<DayStat>): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of stats) out.set(dayKey(s), (out.get(dayKey(s)) ?? 0) + s.deliveries);
+  return out;
+}
+/** Un livreur passé par plusieurs magasins n'a qu'un objectif : il se répartit selon ses livraisons dans chacun. */
+export const targetShare = (s: DayStat, target: number, perDay: Map<string, number>): number => {
+  const day = perDay.get(dayKey(s));
+  return day ? (target * s.deliveries) / day : target;
+};
+
+/** Passer toutes les statistiques du jour, même pour un seul magasin : l'objectif se répartit entre magasins. */
 export function totals(stats: Iterable<DayStat>, drivers: Driver[], from: IsoDate, to: IsoDate, storeId?: string | null): Totals {
   const target = new Map(drivers.map((d) => [d.id, d.dailyTarget]));
+  const inPeriod = [...stats].filter((s) => s.date >= from && s.date <= to);
+  const perDay = deliveriesPerDay(inPeriod);
   const t = { deliveries: 0, prepared: 0, revenueCents: 0, targets: 0 };
-  /** Un livreur passé par deux magasins le même jour n'a qu'un seul objectif. */
-  const seen = new Set<string>();
-  for (const s of stats) {
-    if (s.date < from || s.date > to || (storeId && s.storeId !== storeId)) continue;
+  for (const s of inPeriod) {
+    if (storeId && s.storeId !== storeId) continue;
     t.deliveries += s.deliveries;
     t.prepared += s.prepared;
     t.revenueCents += s.revenueCents;
-    const k = `${s.date}|${s.driverId}`;
-    if (!seen.has(k)) { seen.add(k); t.targets += target.get(s.driverId) ?? 0; }
+    t.targets += targetShare(s, target.get(s.driverId) ?? 0, perDay);
   }
   return { ...t, rate: t.targets ? t.deliveries / t.targets : null };
 }
@@ -129,14 +142,23 @@ export function buildSeries(stats: Iterable<DayStat>, storeIds: string[], active
   });
 }
 
-/** Jours ouvrés (lundi à samedi, hors fériés) des 14 derniers jours sans aucune saisie. */
+/** Le livreur est-il attendu ce jour-là ? Un jour sans aucun créneau au planning, tous le sont. */
+export function expectedOn(state: Pick<DemoState, 'shifts'>): (driverId: string, date: IsoDate) => boolean {
+  const planned = new Set(state.shifts.flatMap((s) => [s.date, `${s.date}|${s.driverId}`]));
+  return (driverId, date) => !planned.has(date) || planned.has(`${date}|${driverId}`);
+}
+
+/**
+ * Jours ouvrés (lundi à samedi, hors fériés) des 14 derniers jours sans aucune saisie, pour les livreurs attendus.
+ */
 export function missingEntries(state: DemoState, stats: Map<string, DayStat>, today: IsoDate): { date: IsoDate; driver: Driver }[] {
   const seen = new Set([...stats.values()].map((s) => `${s.date}|${s.driverId}`));
+  const expected = expectedOn(state);
   const openStores = new Set(state.stores.filter((s) => !s.archived).map((s) => s.id));
   const drivers = state.drivers.filter((d) => !d.archived && openStores.has(d.storeId));
   return range(addDays(today, -13), today)
     .filter((d) => weekday(d) !== 6 && !holidayName(d))
-    .flatMap((date) => drivers.filter((d) => !seen.has(`${date}|${d.id}`)).map((driver) => ({ date, driver })))
+    .flatMap((date) => drivers.filter((d) => !seen.has(`${date}|${d.id}`) && expected(d.id, date)).map((driver) => ({ date, driver })))
     .reverse();
 }
 
@@ -169,14 +191,15 @@ export function whatsappReport(state: DemoState, stats: Map<string, DayStat>, da
   if (!all.deliveries && !all.prepared) return `${lines[0]}\nAucune activité saisie.`;
   lines.push(`${formatInt(all.deliveries)} livraisons, ${formatInt(all.prepared)} préparations`);
   if (all.rate !== null) lines.push(`Activité moyenne : ${ratePercent(all.rate)} %`);
+  const perDay = deliveriesPerDay(stats.values());
   for (const store of state.stores) {
     const own = [...stats.values()].filter((s) => s.date === date && s.storeId === store.id);
     if (!own.length) { if (!store.archived) lines.push('', `${store.name} : pas de saisie`); continue; }
-    const t = totals(own, state.drivers, date, date);
+    const t = totals(stats.values(), state.drivers, date, date, store.id);
     lines.push('', `${store.name} : ${t.deliveries} livraisons, ${t.prepared} préparations`);
     for (const s of own) {
       const d = state.drivers.find((x) => x.id === s.driverId);
-      if (d) lines.push(`- ${d.name} : ${s.deliveries} (${ratePercent(s.deliveries / d.dailyTarget)} %)`);
+      if (d) lines.push(`- ${d.name} : ${s.deliveries} (${ratePercent((perDay.get(dayKey(s)) ?? 0) / d.dailyTarget)} %)`);
     }
   }
   return lines.join('\n');

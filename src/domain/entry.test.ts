@@ -31,50 +31,50 @@ describe('activité', () => {
   });
   it('le rapport WhatsApp ne contient aucun montant', () => {
     const text = A.whatsappReport(state, stats, '2026-12-24', 'Client A');
-    expect(text).toContain('Magasin 3');
+    expect(text).toContain('Monoprix Reuilly');
     expect(text).not.toContain('€');
   });
 });
 
 describe('import', () => {
-  const head = ['Date', 'Magasin', 'Livreur', 'N° de commande', 'Distance (km)', 'Colis', 'Préparée (oui/non)'];
+  const head = ['Date', 'Magasin', 'Livreur', 'N° de commande', 'Mode', 'Délai', 'Distance (km)', 'Bacs', 'Préparée (oui/non)'];
   const read = (...rows: unknown[][]) => readRows([head, ...rows] as never, state, TODAY);
   it('accepte texte, nombres et dates Excel', () => {
-    const r = read(['14/12/2026', 'magasin 1', 'LIVREUR ALPHA', 'A1', '4,2', '12', 'Oui'], [new Date(Date.UTC(2026, 11, 13)), 'Magasin 1', 'Livreur Alpha', 7, 4.2, 12, true]);
+    const r = read(['14/12/2026', 'monoprix daumesnil', 'LUCAS MOREAU', 'A1', 'cargo cycle', '2h', '2,2', '12', 'Oui'], [new Date(Date.UTC(2026, 11, 13)), 'Monoprix Daumesnil', 'Lucas Moreau', 7, 'Cargo cycle', '2H', 2.2, 12, true]);
     expect(r.errors).toEqual([]);
-    expect(r.valid.map((v) => v.price.totalCents)).toEqual([1250, 1488]);
-    expect(r.totalCents).toBe(2738);
+    expect(r.valid.map((v) => v.price.totalCents)).toEqual([1460, 1901]);
+    expect(r.totalCents).toBe(3361);
   });
   it('explique chaque erreur avec le bon numéro de ligne', () => {
-    const r = read(['32/12/2026', 'Magasin 9', 'X', 'A1', '-2', 0, 'peut-être'], [], ['26/12/2026', 'Magasin 1', 'Livreur Alpha', 'A1', '', 2.5, '']);
+    const r = read(['32/12/2026', 'Magasin 9', 'X', 'A1', 'Avion', '9H', '-2', 0, 'peut-être'], [], ['26/12/2026', 'Monoprix Daumesnil', 'Lucas Moreau', 'A1', 'Piéton', '1H', '', 2.5, '']);
     expect(r.valid).toEqual([]);
-    expect(r.errors.map((e) => [e.row, e.reasons.length])).toEqual([[2, 6], [4, 3]]);
+    expect(r.errors.map((e) => [e.row, e.reasons.length])).toEqual([[2, 8], [4, 3]]);
     expect(r.errors[1].reasons).toContain('distance (km) : valeur manquante');
   });
   it('juge les doublons du fichier par magasin', () => {
-    const row = (store: string, driver: string) => ['25/12/2026', store, driver, 'D-1', '2', 3, 'non'];
-    expect(read(row('Magasin 1', 'Livreur Alpha'), row('Magasin 1', 'Livreur Bravo')).errors[0].reasons[0]).toContain('déjà lu ligne 2');
-    expect(read(row('Magasin 1', 'Livreur Alpha'), row('Magasin 2', 'Livreur Charlie')).errors).toEqual([]);
+    const row = (store: string, driver: string) => ['25/12/2026', store, driver, 'D-1', 'Cargo cycle', '2H', '2', 3, 'non'];
+    expect(read(row('Monoprix Daumesnil', 'Lucas Moreau'), row('Monoprix Daumesnil', 'Sofiane Kaci')).errors[0].reasons[0]).toContain('déjà lu ligne 2');
+    expect(read(row('Monoprix Daumesnil', 'Lucas Moreau'), row('Monoprix Picpus', 'Amadou Diallo')).errors).toEqual([]);
   });
   it('refuse une commande déjà enregistrée pour un autre livreur, sauf si sa journée est remplacée', () => {
-    const row = (driver: string, no: string) => [TODAY.split('-').reverse().join('/'), 'Magasin 1', driver, no, '2', 3, 'oui'];
-    const s = E.applyEntry(state, read(row('Livreur Alpha', 'X-1')).valid.map((v) => v.line));
+    const row = (driver: string, no: string) => [TODAY.split('-').reverse().join('/'), 'Monoprix Daumesnil', driver, no, 'Cargo cycle', '2H', '2', 3, 'oui'];
+    const s = E.applyEntry(state, read(row('Lucas Moreau', 'X-1')).valid.map((v) => v.line));
     const again = (...rows: unknown[][]) => readRows([head, ...rows] as never, s, TODAY);
-    expect(again(row('Livreur Bravo', 'X-1')).errors[0].reasons[0]).toContain('déjà enregistrée le 25/12/2026 pour Livreur Alpha');
-    expect(again(row('Livreur Alpha', 'X-1')).errors).toEqual([]);
-    expect(again(row('Livreur Bravo', 'X-1'), row('Livreur Alpha', 'X-2')).errors).toEqual([]);
+    expect(again(row('Sofiane Kaci', 'X-1')).errors[0].reasons[0]).toContain('déjà enregistrée le 25/12/2026 pour Lucas Moreau');
+    expect(again(row('Lucas Moreau', 'X-1')).errors).toEqual([]);
+    expect(again(row('Sofiane Kaci', 'X-1'), row('Lucas Moreau', 'X-2')).errors).toEqual([]);
   });
   it('refuse en chaîne quand une journée finit par ne plus être remplacée', () => {
-    const row = (driver: string, no: string) => ['25/12/2026', 'Magasin 1', driver, no, '2', 3, 'oui'];
-    const s = E.applyEntry(state, read(row('Livreur Alpha', 'X-1'), row('Livreur Charlie', 'Y-1')).valid.map((v) => v.line));
+    const row = (driver: string, no: string) => ['25/12/2026', 'Monoprix Daumesnil', driver, no, 'Cargo cycle', '2H', '2', 3, 'oui'];
+    const s = E.applyEntry(state, read(row('Lucas Moreau', 'X-1'), row('Amadou Diallo', 'Y-1')).valid.map((v) => v.line));
     // Y-1 est refusée, donc la journée d'Alpha reste : X-1 y est toujours et doit être refusée aussi.
-    const r = readRows([head, row('Livreur Bravo', 'X-1'), row('Livreur Alpha', 'Y-1')] as never, s, TODAY);
+    const r = readRows([head, row('Sofiane Kaci', 'X-1'), row('Lucas Moreau', 'Y-1')] as never, s, TODAY);
     expect([r.valid.length, r.errors.map((e) => e.row)]).toEqual([0, [2, 3]]);
     const cleared = E.removeEntry(E.removeEntry(s, TODAY, 'm1', 'l1'), TODAY, 'm1', 'l3');
-    expect(readRows([head, row('Livreur Bravo', 'X-1')] as never, cleared, TODAY).errors).toEqual([]);
+    expect(readRows([head, row('Sofiane Kaci', 'X-1')] as never, cleared, TODAY).errors).toEqual([]);
   });
   it('garde un prix hors grille quand la même commande est réimportée', () => {
-    const row = (km: string) => ['25/12/2026', 'Magasin 1', 'Livreur Alpha', 'H-1', km, 3, 'non'];
+    const row = (km: string) => ['25/12/2026', 'Monoprix Daumesnil', 'Lucas Moreau', 'H-1', 'Véhicule électrique', '2H', km, 3, 'non'];
     let s = E.applyEntry(state, read(row('12')).valid.map((v) => v.line));
     s = { ...s, activity: s.activity.map((l) => (l.orderNo === 'H-1' ? { ...l, manualCents: 1800 } : l)) };
     const same = readRows([head, row('12')] as never, s, TODAY);
@@ -88,7 +88,7 @@ describe('import', () => {
   });
   it('refuse un fichier vide ou sans les colonnes', () => {
     expect(readRows([], state, TODAY).fatal).toContain('vide');
-    expect(readRows([['Date', 'Colis']], state, TODAY).fatal).toContain('magasin');
+    expect(readRows([['Date', 'Bacs']], state, TODAY).fatal).toContain('magasin');
     expect(readRows([head], state, TODAY).fatal).toContain('titres');
   });
   it('relit un CSV français ou à virgules', () => {
@@ -101,7 +101,7 @@ describe('import', () => {
 describe('saisie rapide', () => {
   it('même prix que le détail par commande', () => {
     const lines = E.quickToLines(quick());
-    expect(lines.reduce((a, l) => a + priceLine(l, 'c1', state.grids).totalCents, 0)).toBe(3 * 600 + 2 * 300);
+    expect(lines.reduce((a, l) => a + priceLine(l, 'c1', state.grids).totalCents, 0)).toBe(3 * 980 + 2 * 200);
   });
   it('contrôle les quantités', () => {
     expect(E.checkQuick(quick(), TODAY)).toBeNull();
@@ -110,7 +110,7 @@ describe('saisie rapide', () => {
     expect(E.checkQuick(quick({ date: '2026-12-26' }), TODAY)).toContain('aujourd');
   });
   it('redemande le prix hors grille, au lieu de reprendre un ancien prix en silence', () => {
-    const far = (n: number) => E.quickToLines(quick({ date: TODAY, quantities: { 'hors|c1_10': n }, prepared: 0 }));
+    const far = (n: number) => E.quickToLines(quick({ date: TODAY, quantities: { 'hors|simple': n }, prepared: 0 }));
     let s = E.applyEntry(state, far(1));
     s = { ...s, activity: s.activity.map((l) => (l.date === TODAY ? { ...l, manualCents: 1800 } : l)) };
     expect(E.lostPrices(s.activity, far(5))).toHaveLength(1);

@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { addMonths, formatDate, monthOf, monthStart } from '../../domain/dates';
 import { centsToInput, formatBp, formatCents, parseEuros, parsePercent } from '../../domain/money';
-import { BANDS, gridAt, PARCEL_CLASSES } from '../../domain/pricing';
+import { bandsOf, gridAt, PARCEL_CLASSES } from '../../domain/pricing';
 import { addGrid, checkNewGrid, gridStarting, removeFutureGrid, simulateGrid } from '../../domain/tariffs';
-import type { Band, Client, ParcelClass, TariffGrid } from '../../domain/types';
+import type { Client, TariffGrid } from '../../domain/types';
 import { newId, today, update, useDemo } from '../../state/store';
 import { Badge, Button, Empty, Field, Modal, Notice, Panel } from '../ui';
 
@@ -16,9 +16,12 @@ function Changed({ now, before, format }: { now: number; before?: number; format
 function GridTable({ grid, before }: { grid: TariffGrid; before?: TariffGrid | null }) {
   return <>
     <div className="overflow-x-auto"><table className="table-base max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5">
-      <thead><tr><th scope="col">Colis</th>{BANDS.map((b) => <th key={b.id} scope="col" className="text-right!">{b.label}</th>)}</tr></thead>
-      <tbody>{PARCEL_CLASSES.map((c) => (
-        <tr key={c.id}><th scope="row" className="sm:whitespace-nowrap">{c.label}</th>{BANDS.map((b) => <td key={b.id} className="num"><Changed now={grid.delivery[c.id][b.id]} before={before?.delivery[c.id][b.id]} format={formatCents} /></td>)}</tr>
+      <thead><tr><th scope="col">Prestation</th>{PARCEL_CLASSES.map((c) => <th key={c.id} scope="col" className="text-right!">{c.name}<span className="block font-normal">{c.label}</span></th>)}</tr></thead>
+      <tbody>{bandsOf(grid.delivery).map((b) => (
+        <tr key={b.id}><th scope="row">{b.label}</th>{PARCEL_CLASSES.map((c) => {
+          const cents = grid.delivery[b.id][c.id];
+          return <td key={c.id} className="num">{cents === undefined ? <span className="text-muted" title="Hors grille">–</span> : <Changed now={cents} before={before?.delivery[b.id]?.[c.id]} format={formatCents} />}</td>;
+        })}</tr>
       ))}</tbody>
     </table></div>
     <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-1">
@@ -33,8 +36,13 @@ const effectText = ({ beforeCents, afterCents }: { beforeCents: number; afterCen
   return `Avec ce tarif, les 28 derniers jours auraient donné ${formatCents(afterCents)} HT au lieu de ${formatCents(beforeCents)}${d ? ` (${d > 0 ? '+' : ''}${formatCents(d)})` : ', sans changement'}.`;
 };
 
+/** Cases qui ont un prix. Les autres sont hors grille et ne se modifient pas ici. */
+const cellsOf = (g: TariffGrid) => bandsOf(g.delivery).flatMap((band) => PARCEL_CLASSES.flatMap((cls) => {
+  const cents = g.delivery[band.id][cls.id];
+  return cents === undefined ? [] : [{ key: `${band.id}|${cls.id}`, band, cls, cents }];
+}));
 const fields = (g: TariffGrid) => ({
-  prices: Object.fromEntries(PARCEL_CLASSES.flatMap((c) => BANDS.map((b) => [`${c.id}|${b.id}`, centsToInput(g.delivery[c.id][b.id])]))) as Record<string, string>,
+  prices: Object.fromEntries(cellsOf(g).map((c) => [c.key, centsToInput(c.cents)])) as Record<string, string>,
   prep: centsToInput(g.preparationCents),
   surcharge: centsToInput(g.surchargeBp).replace(/,00$/, ''),
 });
@@ -46,6 +54,7 @@ function NewVersion({ client, source, onClose, onSaved }: { client: Client; sour
   const [start, setStart] = useState(source.startDate === today ? today : nextMonth);
   /** On part de la grille qui s'appliquerait à la date choisie : rouvrir un tarif à venir garde ses prix. */
   const pricesAt = (date: string) => fields(gridAt(state.grids, client.id, date) ?? source);
+  const cells = cellsOf(source);
   const [{ prices, prep, surcharge }, setValues] = useState(() => pricesAt(start));
   const [touched, setTouched] = useState(false);
   const edit = (v: Partial<ReturnType<typeof fields>>) => { setTouched(true); setValues((old) => ({ ...old, ...v })); };
@@ -53,14 +62,11 @@ function NewVersion({ client, source, onClose, onSaved }: { client: Client; sour
 
   /** La grille saisie, ou la raison pour laquelle elle n'est pas lisible. */
   const read = (): TariffGrid | string => {
-    const delivery = {} as TariffGrid['delivery'];
-    for (const c of PARCEL_CLASSES) {
-      delivery[c.id] = {} as Record<Band, number>;
-      for (const b of BANDS) {
-        const v = parseEuros(prices[`${c.id}|${b.id}`]);
-        if (v === null) return `Prix illisible : ${b.label}, ${c.label}. Montant attendu, par exemple 9,50.`;
-        delivery[c.id as ParcelClass][b.id] = v;
-      }
+    const delivery: TariffGrid['delivery'] = {};
+    for (const { key, band, cls } of cells) {
+      const v = parseEuros(prices[key]);
+      if (v === null) return `Prix illisible : ${band.label}, ${cls.label}. Montant attendu, par exemple 9,50.`;
+      (delivery[band.id] ??= {})[cls.id] = v;
     }
     const preparationCents = parseEuros(prep);
     if (preparationCents === null) return 'Prix de préparation illisible. Montant attendu, par exemple 3,00.';
@@ -87,14 +93,14 @@ function NewVersion({ client, source, onClose, onSaved }: { client: Client; sour
       <form id="new-grid" onSubmit={submit} onChange={() => setError(null)} noValidate className="space-y-4">
         <p>Le nouveau prix s'applique aux livraisons faites à partir de la date de début. Les livraisons passées gardent leur prix.</p>
         <div className="max-w-60"><Field label="Date de début"><input type="date" className="field" min={today} value={start} onChange={(e) => { setStart(e.target.value); if (!touched && e.target.value) setValues(pricesAt(e.target.value)); }} /></Field></div>
-        {PARCEL_CLASSES.map((c) => (
-          <fieldset key={c.id}>
-            <legend className="mb-2 font-semibold">{c.label}, prix par livraison HT (€)</legend>
-            <div className="grid gap-3 sm:grid-cols-3">{BANDS.map((b) => {
-              const k = `${c.id}|${b.id}`;
-              return <Field key={k} label={b.label}><input className="field text-right" inputMode="decimal" aria-invalid={parseEuros(prices[k]) === null}
-                aria-label={`${c.label}, ${b.label}`} value={prices[k]} onChange={(e) => edit({ prices: { ...prices, [k]: e.target.value } })} /></Field>;
-            })}</div>
+        <p className="text-muted">Prix par livraison HT (€).</p>
+        {bandsOf(source.delivery).map((b) => (
+          <fieldset key={b.id}>
+            <legend className="mb-2 font-semibold">{b.label}</legend>
+            <div className="grid gap-3 sm:grid-cols-3">{cells.filter((c) => c.band.id === b.id).map(({ key, cls }) => (
+              <Field key={key} label={`${cls.name}, ${cls.label}`}><input className="field text-right" inputMode="decimal" aria-invalid={parseEuros(prices[key]) === null}
+                aria-label={`${b.label}, ${cls.label}`} value={prices[key]} onChange={(e) => edit({ prices: { ...prices, [key]: e.target.value } })} /></Field>
+            ))}</div>
           </fieldset>
         ))}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -153,7 +159,7 @@ export function Tariffs() {
   const active = clients.filter((c) => !c.archived);
   return (
     <div className="space-y-4">
-      <p className="flex flex-wrap items-center gap-2"><Badge tone="warn">Tarifs d'exemple</Badge><span className="text-muted">Modifier un tarif ne change jamais le prix des livraisons passées.</span></p>
+      <p className="flex flex-wrap items-center gap-2"><Badge tone="warn">Tarifs fictifs</Badge><span className="text-muted">Sans lien avec les tarifs réels des enseignes. Un tiret signale une case hors grille. Modifier un tarif ne change jamais le prix des livraisons passées.</span></p>
       {active.length ? active.map((c) => <ClientTariff key={c.id} client={c} />) : <Panel><Empty title="Aucun donneur d'ordre actif">Ajoutez ou réactivez un donneur d'ordre pour voir ses tarifs.</Empty></Panel>}
     </div>
   );

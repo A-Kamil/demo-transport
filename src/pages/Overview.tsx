@@ -94,7 +94,7 @@ export default function Overview() {
                 <h2 className="text-lg font-semibold">{s.name}</h2>
                 <p className="text-sm text-muted">{state.brands.find((b) => b.id === s.brandId)?.name}, payé par {clientName(s.clientId)}</p>
                 {t.rate === null ? <p className="mt-4 text-muted">Aucune saisie sur cette période.</p> : <div className="max-md:grid max-md:grid-flow-col max-md:grid-cols-2 max-md:grid-rows-[auto_auto] max-md:items-center max-md:gap-x-3">
-                  <p className="mt-3 figure">{formatInt(t.deliveries)} <span className="text-sm font-normal tracking-normal text-muted">livraisons</span></p>
+                  <p className="mt-3 figure">{formatInt(t.deliveries)} <span className="text-sm font-normal tracking-normal text-muted">livraison{t.deliveries > 1 && 's'}</span></p>
                   <p className="text-sm"><Delta now={t.deliveries} before={p.deliveries} /></p>
                   <p className="mt-2 text-xl font-semibold max-md:mt-3">{formatCents(t.revenueCents)} <span className="text-sm font-normal text-muted">HT</span></p>
                   <p className="mt-3 max-md:mt-1"><RateBadge rate={t.rate} /></p>

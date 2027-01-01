@@ -1,12 +1,15 @@
 /**
  * Seul fichier à modifier pour personnaliser la démo.
- * Tous les noms sont FICTIFS. Ne jamais y mettre un vrai nom de personne, d'entreprise ou d'enseigne.
+ * Les enseignes et les quartiers existent, mais TOUT LE RESTE EST FICTIF : livreurs, volumes, tarifs, distances, véhicules.
+ * Ne jamais y mettre un vrai nom de personne, un vrai tarif ou un vrai volume : le site est public.
  * Après une modification, cliquer sur « Réinitialiser la démo » dans l'interface.
  */
-import type { Brand, Client, Driver, ParcelClass, Band, Vehicle } from '../domain/types';
+import type { Brand, Client, Driver, Mode, Slot, TariffGrid, Vehicle } from '../domain/types';
 
-/** Comportement du livreur dans les données générées. */
-export type DriverPattern = 'normal' | 'faible' | 'hausse';
+/** Comportement du livreur dans les données générées. « renfort » : vendredi et samedi seulement. */
+export type DriverPattern = 'normal' | 'faible' | 'hausse' | 'renfort';
+/** Répartition des commandes d'un donneur d'ordre : part, mode, délai, distances possibles (en centaines de mètres). */
+export interface OrderMix { share: number; mode: Mode; slot: Slot; from: number; to: number; maxParcels: number }
 
 export const demo = {
   appName: 'Pilotage des livraisons',
@@ -15,79 +18,122 @@ export const demo = {
   primaryColor: '#4d3cdf',
 
   /** Graine du tirage aléatoire : la changer donne un autre jeu de données. */
-  seed: 'demo-transport-1',
+  seed: 'demo-transport-2',
   historyDays: 90,
   /** Figer la date du jour pour une répétition, par exemple '2026-12-15'. null = vraie date. */
   fixedToday: null as string | null,
 
   /** HYPOTHÈSE : objectif de livraisons par jour et par livreur. */
-  defaultDailyTarget: 20,
+  defaultDailyTarget: 12,
   /** HYPOTHÈSE à confirmer avec le client : TVA en points de base (2000 = 20 %). */
   defaultVatBp: 2000,
   invoicePrefix: 'DEMO',
 
   brands: [
-    { id: 'e1', name: 'Enseigne 1' },
-    { id: 'e2', name: 'Enseigne 2' },
-    { id: 'e3', name: 'Enseigne 3' },
+    { id: 'e1', name: 'Monoprix' },
+    { id: 'e2', name: 'Naturalia' },
   ] satisfies Brand[],
 
   clients: [
-    { id: 'c1', name: 'Enseigne 1', kind: 'direct', archived: false },
-    { id: 'c2', name: 'Enseigne 2', kind: 'direct', archived: false },
-    { id: 'c3', name: 'Intermédiaire', kind: 'intermediaire', archived: false },
+    { id: 'c1', name: 'Monoprix', kind: 'direct', archived: false },
+    { id: 'c2', name: 'Naturalia', kind: 'direct', archived: false },
   ] satisfies Client[],
 
+  /** volume : livraisons d'un jour moyen (hypothèse). Un magasin sans livreur habituel est desservi par ceux des autres. */
   stores: [
-    { id: 'm1', name: 'Magasin 1', brandId: 'e1', clientId: 'c1' },
-    { id: 'm2', name: 'Magasin 2', brandId: 'e2', clientId: 'c2' },
-    { id: 'm3', name: 'Magasin 3', brandId: 'e3', clientId: 'c3' },
+    { id: 'm1', name: 'Monoprix Daumesnil', brandId: 'e1', clientId: 'c1', volume: 12 },
+    { id: 'm2', name: 'Monoprix Picpus', brandId: 'e1', clientId: 'c1', volume: 22 },
+    { id: 'm3', name: 'Monoprix Reuilly', brandId: 'e1', clientId: 'c1', volume: 8 },
+    { id: 'm4', name: 'Monoprix Roquette', brandId: 'e1', clientId: 'c1', volume: 22 },
+    { id: 'm5', name: 'Monoprix Saint Antoine', brandId: 'e1', clientId: 'c1', volume: 26 },
+    { id: 'm6', name: 'Naturalia Aligre', brandId: 'e2', clientId: 'c2', volume: 0.5 },
+    { id: 'm7', name: 'Naturalia Bagnolet', brandId: 'e2', clientId: 'c2', volume: 0.4 },
+    { id: 'm8', name: 'Naturalia Bizot', brandId: 'e2', clientId: 'c2', volume: 1.2 },
+    { id: 'm9', name: 'Naturalia Crozatier', brandId: 'e2', clientId: 'c2', volume: 0.7 },
+    { id: 'm10', name: 'Naturalia Ledru Rollin', brandId: 'e2', clientId: 'c2', volume: 0.8 },
+    { id: 'm11', name: 'Naturalia Voltaire', brandId: 'e2', clientId: 'c2', volume: 0.6 },
   ],
+  /** Poids de chaque jour, du lundi au dimanche : forte activité le vendredi et le samedi (hypothèse). */
+  weekdayFactors: [0.95, 0.75, 0.75, 0.9, 1.4, 1.65, 0.3],
 
+  /** Noms inventés. */
   drivers: [
-    { id: 'l1', name: 'Livreur Alpha', storeId: 'm1', dailyTarget: 20, archived: false, pattern: 'normal' },
-    { id: 'l2', name: 'Livreur Bravo', storeId: 'm1', dailyTarget: 20, archived: false, pattern: 'normal' },
-    { id: 'l3', name: 'Livreur Charlie', storeId: 'm2', dailyTarget: 20, archived: false, pattern: 'normal' },
-    { id: 'l4', name: 'Livreur Delta', storeId: 'm2', dailyTarget: 20, archived: false, pattern: 'faible' },
-    { id: 'l5', name: 'Livreur Écho', storeId: 'm3', dailyTarget: 20, archived: false, pattern: 'hausse' },
-    { id: 'l6', name: 'Livreur Foxtrot', storeId: 'm3', dailyTarget: 20, archived: false, pattern: 'hausse' },
+    { id: 'l1', name: 'Lucas Moreau', storeId: 'm1', dailyTarget: 12, archived: false, pattern: 'normal' },
+    { id: 'l2', name: 'Sofiane Kaci', storeId: 'm1', dailyTarget: 12, archived: false, pattern: 'normal' },
+    { id: 'l3', name: 'Amadou Diallo', storeId: 'm2', dailyTarget: 12, archived: false, pattern: 'normal' },
+    { id: 'l4', name: 'Thomas Leroy', storeId: 'm2', dailyTarget: 12, archived: false, pattern: 'faible' },
+    { id: 'l5', name: 'Karim Benali', storeId: 'm4', dailyTarget: 12, archived: false, pattern: 'hausse' },
+    { id: 'l6', name: 'Julien Petit', storeId: 'm4', dailyTarget: 12, archived: false, pattern: 'normal' },
+    { id: 'l7', name: 'Mehdi Haddad', storeId: 'm5', dailyTarget: 12, archived: false, pattern: 'normal' },
+    { id: 'l8', name: 'Ibrahima Sow', storeId: 'm5', dailyTarget: 12, archived: false, pattern: 'normal' },
+    { id: 'l9', name: 'Yanis Amrani', storeId: 'm5', dailyTarget: 12, archived: false, pattern: 'renfort' },
+    { id: 'l10', name: 'Nicolas Fabre', storeId: 'm4', dailyTarget: 12, archived: false, pattern: 'renfort' },
   ] satisfies (Driver & { pattern: DriverPattern })[],
 
-  /** TARIFS D'EXEMPLE (hypothèses), en centimes hors taxes. Majoration en points de base (2500 = 25 %). */
+  /**
+   * TARIFS D'EXEMPLE (hypothèses), sans lien avec les tarifs réels des enseignes. En centimes hors taxes.
+   * Ordre : 1 à 8 bacs, 9 à 12 bacs, 13 à 20 bacs. Une case absente est hors grille. Majoration en points de base (3500 = 35 %).
+   */
   tariffs: {
-    c1: grid([600, 800, 1050], [750, 950, 1200], 300, 2500),
-    c2: grid([650, 850, 1100], [800, 1000, 1250], 350, 2500),
-    c3: grid([500, 650, 850], [600, 750, 950], 250, 2000),
+    c1: {
+      delivery: {
+        pieton: prices(790),
+        'cargo-1h': prices(1250), 'cargo-2h': prices(980, 1260), 'cargo-rdv': prices(1120),
+        'elec-2h-5': prices(1090, 1390, 2150), 'elec-2h-10': prices(1820, 2280, 3490),
+        'elec-rdv-5': prices(1190), 'elec-rdv-10': prices(1990),
+      },
+      preparationCents: 200, surchargeBp: 3500,
+    },
+    c2: {
+      delivery: {
+        'cargo-h3': prices(1050, 1320),
+        'therm-h3-10': prices(1050, 1320, 2060), 'therm-h3-15': prices(1590, 2010, 3190), 'therm-h3-22': prices(2550, 3240, 5020),
+        'elec-h3-10': prices(1190, 1470, 2240), 'elec-h3-15': prices(1760, 2180, 3350), 'elec-h3-22': prices(2960, 3630, 5390),
+      },
+      preparationCents: 200, surchargeBp: 3500,
+    },
   } as Record<string, DemoTariff>,
+
+  /** HYPOTHÈSE : répartition des modes, délais et distances. */
+  mixes: {
+    c1: [
+      { share: 0.12, mode: 'pieton', slot: '2h', from: 2, to: 10, maxParcels: 5 },
+      { share: 0.1, mode: 'cargo', slot: '1h', from: 3, to: 10, maxParcels: 8 },
+      { share: 0.38, mode: 'cargo', slot: '2h', from: 3, to: 25, maxParcels: 12 },
+      { share: 0.12, mode: 'cargo', slot: 'rdv', from: 3, to: 25, maxParcels: 8 },
+      { share: 0.16, mode: 'electrique', slot: '2h', from: 15, to: 50, maxParcels: 20 },
+      { share: 0.04, mode: 'electrique', slot: '2h', from: 51, to: 90, maxParcels: 20 },
+      { share: 0.08, mode: 'electrique', slot: 'rdv', from: 15, to: 70, maxParcels: 8 },
+    ],
+    c2: [
+      { share: 0.5, mode: 'cargo', slot: 'h3', from: 4, to: 25, maxParcels: 12 },
+      { share: 0.25, mode: 'electrique', slot: 'h3', from: 15, to: 95, maxParcels: 20 },
+      { share: 0.17, mode: 'thermique', slot: 'h3', from: 20, to: 100, maxParcels: 20 },
+      { share: 0.08, mode: 'thermique', slot: 'h3', from: 101, to: 210, maxParcels: 20 },
+    ],
+  } as Record<string, OrderMix[]>,
 
   openingHours: { start: '09:00', end: '20:00' },
 
   inventory: {
-    m1: { bacs: 120, rolls: 14, velos: 1 },
-    m2: { bacs: 95, rolls: 10, velos: 0 },
-    m3: { bacs: 140, rolls: 18, velos: 2 },
+    m1: { bacs: 80, rolls: 8, velos: 1 }, m2: { bacs: 130, rolls: 12, velos: 2 }, m3: { bacs: 55, rolls: 5, velos: 0 },
+    m4: { bacs: 125, rolls: 12, velos: 2 }, m5: { bacs: 150, rolls: 16, velos: 2 },
+    m6: { bacs: 12, rolls: 1, velos: 0 }, m7: { bacs: 10, rolls: 1, velos: 0 }, m8: { bacs: 18, rolls: 2, velos: 0 },
+    m9: { bacs: 14, rolls: 1, velos: 0 }, m10: { bacs: 15, rolls: 1, velos: 0 }, m11: { bacs: 12, rolls: 1, velos: 0 },
   } as Record<string, { bacs: number; rolls: number; velos: number }>,
 
   vehicles: [
-    { id: 'v1', name: 'Utilitaire 1', type: 'thermique', storeId: 'm1', km: 48210 },
-    { id: 'v2', name: 'Utilitaire 2', type: 'electrique', storeId: 'm2', km: 21540 },
-    { id: 'v3', name: 'Utilitaire 3', type: 'thermique', storeId: 'm3', km: 63875 },
-    { id: 'v4', name: 'Vélo cargo 1', type: 'velo-cargo', storeId: 'm3', km: 2140 },
+    { id: 'v1', name: 'Utilitaire électrique 1', type: 'electrique', storeId: 'm2', km: 21540 },
+    { id: 'v2', name: 'Utilitaire électrique 2', type: 'electrique', storeId: 'm5', km: 17890 },
+    { id: 'v3', name: 'Utilitaire thermique 1', type: 'thermique', storeId: 'm1', km: 63875 },
+    { id: 'v4', name: 'Vélo cargo 1', type: 'velo-cargo', storeId: 'm2', km: 3120 },
+    { id: 'v5', name: 'Vélo cargo 2', type: 'velo-cargo', storeId: 'm4', km: 2460 },
+    { id: 'v6', name: 'Vélo cargo 3', type: 'velo-cargo', storeId: 'm5', km: 2140 },
   ] satisfies (Omit<Vehicle, 'readings'> & { km: number })[],
 };
 
-export interface DemoTariff {
-  delivery: Record<ParcelClass, Record<Band, number>>;
-  preparationCents: number;
-  surchargeBp: number;
-}
+export type DemoTariff = Pick<TariffGrid, 'delivery' | 'preparationCents' | 'surchargeBp'>;
 
-function grid(
-  small: [number, number, number],
-  large: [number, number, number],
-  preparationCents: number,
-  surchargeBp: number,
-): DemoTariff {
-  const row = ([a, b, c]: [number, number, number]) => ({ d0_3: a, d3_6: b, d6_10: c });
-  return { delivery: { c1_10: row(small), c11p: row(large) }, preparationCents, surchargeBp };
+function prices(simple: number, volumineuse?: number, lourde?: number): DemoTariff['delivery'][string] {
+  return { simple, ...(volumineuse !== undefined && { volumineuse }), ...(lourde !== undefined && { lourde }) };
 }

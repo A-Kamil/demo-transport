@@ -2,44 +2,53 @@ import { describe, expect, it } from 'vitest';
 import * as D from './dates';
 import * as M from './money';
 import { bandOf, classOf, priceLine } from './pricing';
-import type { TariffGrid } from './types';
+import type { Mode, Slot, TariffGrid } from './types';
 import { grids, order } from './fixtures';
 
-describe('tests obligatoires de la spécification', () => {
-  it('Enseigne 1, lundi, 4,2 km, 12 colis, préparée : 12,50 €', () => {
+const cargo = (date: string, km = 2, bacs = 3, prepared = false) => order(date, 'c1', 'cargo', '2h', km, bacs, prepared);
+
+describe('tarifs', () => {
+  it('Monoprix, lundi, cargo 2H, 2 km, 10 bacs, préparée : 12,60 + 2,00', () => {
     expect(D.weekday('2026-12-14')).toBe(0);
-    expect(priceLine(order('2026-12-14', 4.2, 12, true), 'c1', grids).totalCents).toBe(1250);
+    expect(priceLine(cargo('2026-12-14', 2, 10, true), 'c1', grids).totalCents).toBe(1460);
   });
-  it('la même un dimanche : 11,88 + 3,00 = 14,88 €', () => {
-    const p = priceLine(order('2026-12-13', 4.2, 12, true), 'c1', grids);
-    expect([p.deliveryCents, p.prepCents, p.totalCents]).toEqual([1188, 300, 1488]);
+  it('la même un dimanche : 35 % de plus sur la livraison seulement', () => {
+    const p = priceLine(cargo('2026-12-13', 2, 10, true), 'c1', grids);
+    expect([p.deliveryCents, p.prepCents, p.totalCents]).toEqual([1701, 200, 1901]);
   });
-  it('Intermédiaire, lundi, 3,0 km, 10 colis, non préparée : 5,00 €', () => {
-    expect(priceLine(order('2026-12-14', 3, 10, false), 'c3', grids).totalCents).toBe(500);
-  });
-  it('10,1 km : hors grille', () => {
-    expect(priceLine(order('2026-12-14', 10.1, 3, false), 'c1', grids)).toMatchObject({ status: 'hors-grille', unitCents: null });
+  it('Naturalia, H+3 : le prix dépend du mode et de la distance', () => {
+    const price = (mode: 'thermique' | 'electrique', km: number, bacs: number) => priceLine(order('2026-12-14', 'c2', mode, 'h3', km, bacs, false), 'c2', grids).unitCents;
+    expect([price('thermique', 10, 8), price('thermique', 10.1, 8), price('electrique', 22, 20), price('electrique', 22.1, 20)]).toEqual([1050, 1590, 5390, null]);
   });
   it("nouvelle grille au 1er du mois : la veille garde l'ancien prix", () => {
     const next: TariffGrid = { ...structuredClone(grids[0]), id: 'n', startDate: '2027-02-01' };
-    next.delivery.c1_10.d0_3 = 700;
+    next.delivery['cargo-2h'].simple = 1100;
     const all = [next, ...grids];
-    expect(priceLine(order('2027-01-30', 2, 2, false), 'c1', all).totalCents).toBe(600);
-    expect(priceLine(order('2027-02-01', 2, 2, false), 'c1', all).totalCents).toBe(700);
+    expect(priceLine(cargo('2027-01-30'), 'c1', all).totalCents).toBe(980);
+    expect(priceLine(cargo('2027-02-01'), 'c1', all).totalCents).toBe(1100);
   });
 });
 
 describe('prix', () => {
-  it('respecte les bornes de tranche', () => {
-    expect([0, 3000, 3001, 6000, 6001, 10000, 10001].map(bandOf)).toEqual(['d0_3', 'd0_3', 'd3_6', 'd3_6', 'd6_10', 'd6_10', 'hors']);
-    expect([classOf(10), classOf(11)]).toEqual(['c1_10', 'c11p']);
+  const band = (mode: Mode, slot: Slot, m: number, bacs = 1, client = 'c1') => bandOf(grids.find((g) => g.clientId === client)!.delivery, mode, slot, m, bacs);
+  it('respecte les bornes de distance et de bacs', () => {
+    expect([0, 2500, 2501].map((m) => band('cargo', '2h', m))).toEqual(['cargo-2h', 'cargo-2h', 'hors']);
+    expect([5000, 5001, 10000, 10001].map((m) => band('electrique', '2h', m))).toEqual(['elec-2h-5', 'elec-2h-10', 'elec-2h-10', 'hors']);
+    expect([8, 9, 12, 13].map(classOf)).toEqual(['simple', 'volumineuse', 'volumineuse', 'lourde']);
+  });
+  it('met hors grille ce que la grille ne vend pas', () => {
+    expect([band('pieton', '1h', 500, 5), band('pieton', '1h', 500, 6)]).toEqual(['pieton', 'hors']);
+    expect([band('cargo', '2h', 500, 12), band('cargo', '2h', 500, 13)]).toEqual(['cargo-2h', 'hors']);
+    expect([band('electrique', '2h', 500, 20), band('electrique', '2h', 500, 21)]).toEqual(['elec-2h-5', 'hors']);
+    expect([band('thermique', '2h', 500), band('pieton', 'h3', 500, 1, 'c2')]).toEqual(['hors', 'hors']);
   });
   it('majore un jour férié, sans toucher à la préparation', () => {
-    expect(priceLine(order('2026-12-25', 1, 1, true), 'c3', grids).totalCents).toBe(600 + 250);
+    expect(priceLine(cargo('2026-12-25', 1, 1, true), 'c1', grids).totalCents).toBe(1323 + 200);
   });
-  it('signale une date sans tarif', () => expect(priceLine(order('2025-12-01', 1, 1, true), 'c1', grids).status).toBe('sans-tarif'));
+  it('signale une date sans tarif', () => expect(priceLine(cargo('2025-12-01'), 'c1', grids).status).toBe('sans-tarif'));
   it('reprend le prix saisi à la main', () => {
-    expect(priceLine({ ...order('2026-12-14', 12, 1, true), manualCents: 1500 }, 'c1', grids).totalCents).toBe(1800);
+    expect(priceLine(cargo('2026-12-14', 12), 'c1', grids)).toMatchObject({ status: 'hors-grille', unitCents: null });
+    expect(priceLine({ ...cargo('2026-12-13', 12, 1, true), manualCents: 1500 }, 'c1', grids).totalCents).toBe(1700);
   });
 });
 

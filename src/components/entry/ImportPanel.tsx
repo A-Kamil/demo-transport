@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDate } from '../../domain/dates';
 import { IMPORT_COLUMNS, readRows, toCsv, type Cell } from '../../domain/importer';
 import { formatCents, formatInt } from '../../domain/money';
+import { bandLabel, OFF_GRID } from '../../domain/pricing';
 import { sampleRows } from '../../domain/seed';
 import type { ActivityLine } from '../../domain/types';
 import { today, useDemo } from '../../state/store';
@@ -105,16 +106,16 @@ export function ImportPanel({ onSubmit }: { onSubmit: (lines: ActivityLine[]) =>
           {rows.length > 0 && <>
             <ul className="mt-4 divide-y divide-line border-y border-line sm:hidden">{rows.map(({ row, line, price }) => (
               <li key={row} className="flex items-center justify-between gap-3 py-2">
-                <div className="min-w-0"><p className="font-semibold">{line.orderNo}</p><p className="text-sm text-muted">{driverName(line.driverId)}, {String(line.distanceM! / 1000).replace('.', ',')} km, {line.parcels} colis{line.prepared ? ', préparée' : ''}{money && price.surcharge && line.band !== 'hors' ? ', majorée' : ''}</p></div>
+                <div className="min-w-0"><p className="font-semibold">{line.orderNo}</p><p className="text-sm text-muted">{driverName(line.driverId)}, {String(line.distanceM! / 1000).replace('.', ',')} km, {line.parcels} bac{line.parcels! > 1 && 's'}{line.prepared ? ', préparée' : ''}{money && price.surcharge && line.band !== OFF_GRID ? ', majorée' : ''}</p></div>
                 {price.status === 'hors-grille' ? <Badge tone="warn">Hors grille</Badge> : money && <p className="font-semibold whitespace-nowrap">{formatCents(price.totalCents)}</p>}
               </li>))}</ul>
             <div className="mt-4 hidden overflow-x-auto sm:block">
               <table className="table-base">
-                <thead><tr><th>Date</th><th>Magasin</th><th>Livreur</th><th>Commande</th><th className="num">Distance</th><th className="num">Colis</th><th>Préparée</th>
+                <thead><tr><th>Date</th><th>Magasin</th><th>Livreur</th><th>Commande</th><th>Prestation</th><th className="num">Distance</th><th className="num">Bacs</th><th>Préparée</th>
                   {money ? <><th className="num">Livraison</th><th className="num">Préparation</th><th className="num">Total HT</th></> : <th>Remarque</th>}</tr></thead>
                 <tbody>{rows.map(({ row, line, price }) => (
                   <tr key={row} className="whitespace-nowrap">
-                    <td>{formatDate(line.date)}</td><td>{storeName(line.storeId)}</td><td>{driverName(line.driverId)}</td><td>{line.orderNo}</td>
+                    <td>{formatDate(line.date)}</td><td>{storeName(line.storeId)}</td><td>{driverName(line.driverId)}</td><td>{line.orderNo}</td><td className="min-w-44 whitespace-normal">{line.band === OFF_GRID ? '–' : bandLabel(line.band!)}</td>
                     <td className="num">{String(line.distanceM! / 1000).replace('.', ',')} km</td><td className="num">{line.parcels}</td><td>{line.prepared ? 'Oui' : 'Non'}</td>
                     {!money ? <td>{price.status === 'hors-grille' && <Badge tone="warn">Hors grille</Badge>}</td>
                       : price.status === 'hors-grille' ? <td className="num" colSpan={3}><Badge tone="warn">Hors grille, prix à saisir</Badge></td>

@@ -1,25 +1,27 @@
 import { statKey } from './activity';
 import { formatDate, makeDate } from './dates';
 import { manualPrices, withManualPrice } from './entry';
-import { bandOf, classOf, priceLine, type Price } from './pricing';
-import type { ActivityLine, DemoState, IsoDate } from './types';
+import { bandOf, classOf, gridAt, MODES, priceLine, SLOTS, type Price } from './pricing';
+import type { ActivityLine, DemoState, IsoDate, Mode, Slot } from './types';
 
 export type Cell = string | number | boolean | Date | null | undefined;
 
-export const IMPORT_COLUMNS = ['Date', 'Magasin', 'Livreur', 'N° de commande', 'Distance (km)', 'Colis', 'Préparée (oui/non)'];
+export const IMPORT_COLUMNS = ['Date', 'Magasin', 'Livreur', 'N° de commande', 'Mode', 'Délai', 'Distance (km)', 'Bacs', 'Préparée (oui/non)'];
 
 const FIELDS = {
   date: ['date', 'date de livraison'],
   store: ['magasin'],
   driver: ['livreur'],
   orderNo: ['n de commande', 'no de commande', 'numero de commande', 'n commande', 'commande'],
+  mode: ['mode', 'mode de livraison', 'mode de transport'],
+  slot: ['delai', 'delai de livraison', 'creneau'],
   distance: ['distance km', 'distance'],
-  parcels: ['colis', 'nombre de colis', 'nb colis'],
+  parcels: ['bacs', 'nombre de bacs', 'nb bacs', 'colis'],
   prepared: ['preparee oui non', 'preparee', 'prepare'],
 } as const;
 type Field = keyof typeof FIELDS;
 const FIELD_LABEL: Record<Field, string> = {
-  date: 'date', store: 'magasin', driver: 'livreur', orderNo: 'n° de commande', distance: 'distance (km)', parcels: 'colis', prepared: 'préparée (oui/non)',
+  date: 'date', store: 'magasin', driver: 'livreur', orderNo: 'n° de commande', mode: 'mode', slot: 'délai', distance: 'distance (km)', parcels: 'bacs', prepared: 'préparée (oui/non)',
 };
 
 export const normalize = (v: Cell): string =>
@@ -71,6 +73,11 @@ function readBool(v: Cell): boolean | null {
   if (['oui', 'o', 'true', 'vrai', '1', 'x'].includes(s)) return true;
   return ['non', 'n', 'false', 'faux', '0', ''].includes(s) ? false : null;
 }
+
+const MODE_ALIASES: Record<string, Mode> = { velo: 'cargo', 'velo cargo': 'cargo', electrique: 'electrique', thermique: 'thermique' };
+const SLOT_ALIASES: Record<string, Slot> = { rdv: 'rdv' };
+const readMode = (v: Cell): Mode | null => MODES.find((m) => normalize(m.label) === normalize(v))?.id ?? MODE_ALIASES[normalize(v)] ?? null;
+const readSlot = (v: Cell): Slot | null => SLOTS.find((s) => normalize(s.label) === normalize(v))?.id ?? SLOT_ALIASES[normalize(v)] ?? null;
 
 export interface ValidRow { row: number; line: ActivityLine; price: Price }
 export interface RowError { row: number; reasons: string[] }
@@ -141,20 +148,24 @@ export function readRows(rows: Cell[][], state: Pick<DemoState, 'stores' | 'driv
       if (seen.has(key)) reasons.push(`N° de commande en double : « ${orderNo} », déjà lu ligne ${seen.get(key)}`);
       else seen.set(key, row);
     }
+    const mode = readMode(get('mode'));
+    if (!mode) need('mode', `Mode inconnu : « ${shown('mode')} » (attendu ${MODES.map((m) => m.label).join(', ')})`);
+    const slot = readSlot(get('slot'));
+    if (!slot) need('slot', `Délai inconnu : « ${shown('slot')} » (attendu ${SLOTS.map((s) => s.label).join(', ')})`);
     const distanceM = readDistance(get('distance'));
     if (distanceM === null) need('distance', `Distance illisible : « ${shown('distance')} »`);
     const parcels = /^\d{1,4}$/.test(shown('parcels')) ? Number(shown('parcels')) : 0;
-    if (parcels < 1) need('parcels', `Nombre de colis invalide : « ${shown('parcels')} » (entier à partir de 1)`);
+    if (parcels < 1) need('parcels', `Nombre de bacs invalide : « ${shown('parcels')} » (entier à partir de 1)`);
     const prepared = readBool(get('prepared'));
     if (prepared === null) reasons.push(`Préparée : « ${shown('prepared')} » non reconnu (attendu oui ou non)`);
 
-    if (reasons.length || !date || !store || !driver || distanceM === null) {
+    if (reasons.length || !date || !store || !driver || !mode || !slot || distanceM === null) {
       out.errors.push({ row, reasons });
       return;
     }
     const line = withManualPrice({
       id: `i-${date}-${store.id}-${driver.id}-${orderNo}`, date, storeId: store.id, driverId: driver.id, origin: 'import', orderNo,
-      distanceM, parcels, band: bandOf(distanceM), parcelClass: classOf(parcels), deliveries: 1, prepared: prepared ? 1 : 0,
+      distanceM, parcels, band: bandOf(gridAt(state.grids, store.clientId, date)?.delivery, mode, slot, distanceM, parcels), parcelClass: classOf(parcels), deliveries: 1, prepared: prepared ? 1 : 0,
     }, prices);
     const price = priceLine(line, store.clientId, state.grids);
     if (price.status === 'sans-tarif') {

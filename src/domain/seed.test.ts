@@ -7,19 +7,35 @@ import type { ActivityLine } from './types';
 import { TODAY, state, stats } from './fixtures';
 
 describe('jeu de départ', () => {
+  it('ressemble à un mois réel : pic le vendredi et le samedi, petits volumes chez Naturalia', () => {
+    const december = [...stats.values()].filter((x) => x.date >= '2026-12-01' && x.date <= '2026-12-24');
+    const sum = (f: (x: A.DayStat) => boolean) => december.filter(f).reduce((a, x) => a + x.deliveries, 0);
+    expect(sum((x) => x.date === '2026-12-19')).toBeGreaterThan(1.6 * sum((x) => x.date === '2026-12-16'));
+    expect(sum((x) => Number(x.storeId.slice(1)) >= 6)).toBeLessThan(0.1 * sum(() => true));
+    expect(new Set(december.map((x) => x.storeId)).size).toBe(11);
+  });
+  it("répartit l'objectif d'un livreur entre ses magasins", () => {
+    const row = (storeId: string, deliveries: number) => ({ date: TODAY, storeId, driverId: 'l1', deliveries, prepared: 0, revenueCents: 0, unpriced: 0 });
+    const rows = [row('m1', 9), row('m6', 3)];
+    expect(A.totals(rows, state.drivers, TODAY, TODAY)).toMatchObject({ targets: 12, rate: 1 });
+    expect(A.totals(rows, state.drivers, TODAY, TODAY, 'm6')).toMatchObject({ targets: 3, rate: 1 });
+  });
   it('est identique à chaque réinitialisation', () => expect(createInitialState(TODAY)).toEqual(state));
   // Plusieurs dates : début de mois, dimanche, année bissextile, etc.
   it.each(['2026-12-25', '2027-01-01', '2027-03-01', '2027-05-02', '2028-02-29', '2027-08-31'])('tient ses promesses au %s', (today) => {
     const s = createInitialState(today);
     const st = [...A.buildStats(s).values()];
-    expect(st.every((x) => x.deliveries >= 10 && x.deliveries <= 24)).toBe(true);
+    const perDay = [...A.deliveriesPerDay(st).values()];
+    expect(Math.max(...perDay)).toBeLessThan(45);
+    // Chaque commande générée a un prix, sauf les trois hors grille voulues.
+    expect(s.activity.filter((l) => l.band === 'hors').length).toBeLessThanOrEqual(3);
     expect(st.every((x) => x.date < today && x.date >= D.addDays(today, -90))).toBe(true);
     const prepared = st.reduce((a, x) => a + x.prepared, 0) / st.reduce((a, x) => a + x.deliveries, 0);
     expect(prepared).toBeGreaterThan(0.57);
     expect(prepared).toBeLessThan(0.63);
     expect(D.weekday(workedSunday(today))).toBe(6);
     expect(st.some((x) => x.date === workedSunday(today))).toBe(true);
-    expect(A.invoicesToIssue(s, today)).toEqual([{ clientId: 'c3', month: D.addMonths(D.monthOf(today), -1) }]);
+    expect(A.invoicesToIssue(s, today)).toEqual([{ clientId: 'c1', month: D.addMonths(D.monthOf(today), -1) }]);
     expect(new Set(s.activity.map((l) => l.id)).size).toBe(s.activity.length);
     expect(readRows(sampleRows(today), s, today)).toMatchObject({ fatal: null, unpriced: 1, errors: [{}, {}] });
   });
@@ -31,7 +47,7 @@ describe('jeu de départ', () => {
   it('sépare la journée en cours des oublis', () => {
     const s = createInitialState('2026-12-15');
     const { today, forgotten } = A.entriesToDo(s, A.buildStats(s), '2026-12-15');
-    expect([today.length, forgotten.map((m) => m.driver.id)]).toEqual([6, ['l2']]);
+    expect([today.length, forgotten.map((m) => m.driver.id)]).toEqual([8, ['l2']]);
   });
   it('montre une sous-activité, une hausse et une saisie manquante', () => {
     const own = (id: string, a: string, b: string) => A.totals([...stats.values()].filter((s) => s.driverId === id), state.drivers, a, b).rate!;
