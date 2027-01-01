@@ -22,6 +22,13 @@ it('donne la même somme pour toute livraison : distance, magasin, dimanche ou h
   const activity = [line({}), line({ band: 'elec-2h-10', parcelClass: 'lourde' }), line({ date: '2026-12-20', storeId: 'm8' }), line({ band: 'hors' }), line({ date: '2026-11-30' }), line({ deliveries: 0, prepared: 5, band: undefined })];
   expect(payroll({ ...state, activity }, '2026-12')[0]).toMatchObject({ deliveries: 4, days: 2, payCents: 1800 });
 });
+it('applique à chaque livreur son propre montant', () => {
+  const before = payroll(state, '2026-12');
+  const drivers = state.drivers.map((d) => (d.id === 'l1' ? { ...d, payPerDeliveryCents: 525 } : d.id === 'l2' ? { ...d, payPerDeliveryCents: 0 } : d));
+  const after = payroll({ ...state, drivers }, '2026-12');
+  expect([after[0].payCents, after[1].payCents]).toEqual([before[0].deliveries * 525, 0]);
+  expect(after.slice(2)).toEqual(before.slice(2));
+});
 it('suit les saisies et garde un livreur archivé qui a livré', () => {
   const entry = quickToLines({ date: TODAY, storeId: 'm1', driverId: 'l1', quantities: { 'cargo-2h|simple': 3 }, prepared: 0 });
   const after = applyEntry(state, entry);

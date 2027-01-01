@@ -25,7 +25,7 @@ export default function OffGrid() {
               <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0 last:pb-0">
                 <div>
                   <p className="font-semibold">{what} <Badge tone="warn">Hors grille, prix à saisir</Badge></p>
-                  <p className="text-muted">{formatDate(l.date)}, {name(state.stores, l.storeId)}, {name(state.drivers, l.driverId)}{l.distanceM !== undefined && `, ${String(l.distanceM / 1000).replace('.', ',')} km`}{l.parcels !== undefined && `, ${l.parcels} bac${l.parcels > 1 ? 's' : ''}`}</p>
+                  <p className="text-muted">{[formatDate(l.date), name(state.stores, l.storeId), name(state.drivers, l.driverId)].filter(Boolean).join(', ')}{l.distanceM !== undefined && `, ${String(l.distanceM / 1000).replace('.', ',')} km`}{l.parcels !== undefined && `, ${l.parcels} bac${l.parcels > 1 ? 's' : ''}`}</p>
                 </div>
                 <div className="flex items-center gap-2"><span className="text-sm font-semibold">Prix HT{l.deliveries > 1 && ' par livraison'}</span>
                   <MoneyInput label={`Prix HT, ${what}`} cents={null} onCommit={(c) => { update((s) => setManualPrice(s, l.id, c)); setSaved(`${what} : prix de ${formatCents(c)} enregistré.`); }} /> €</div>

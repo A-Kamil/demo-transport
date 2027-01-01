@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { demo } from '../../config/demo';
 import { addMonths, formatDate, monthOf, monthStart } from '../../domain/dates';
 import { centsToInput, formatBp, formatCents, parseEuros, parsePercent } from '../../domain/money';
 import { bandsOf, gridAt, PARCEL_CLASSES } from '../../domain/pricing';
@@ -159,7 +160,7 @@ export function Tariffs() {
   const active = clients.filter((c) => !c.archived);
   return (
     <div className="space-y-4">
-      <p className="flex flex-wrap items-center gap-2"><Badge tone="warn">Tarifs fictifs</Badge><span className="text-muted">Sans lien avec les tarifs réels des enseignes. Un tiret signale une case hors grille. Modifier un tarif ne change jamais le prix des livraisons passées.</span></p>
+      <p className="flex flex-wrap items-center gap-2">{!demo.exactDays && <Badge tone="warn">Tarifs fictifs</Badge>}<span className="text-muted">{!demo.exactDays && 'Sans lien avec les tarifs réels des enseignes. '}Un tiret signale une case hors grille. Modifier un tarif ne change jamais le prix des livraisons passées.</span></p>
       {active.length ? active.map((c) => <ClientTariff key={c.id} client={c} />) : <Panel><Empty title="Aucun donneur d'ordre actif">Ajoutez ou réactivez un donneur d'ordre pour voir ses tarifs.</Empty></Panel>}
     </div>
   );

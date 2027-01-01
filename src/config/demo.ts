@@ -11,7 +11,17 @@ export type DriverPattern = 'normal' | 'faible' | 'hausse' | 'renfort';
 /** Répartition des commandes d'un donneur d'ordre : part, mode, délai, distances possibles (en centaines de mètres). */
 export interface OrderMix { share: number; mode: Mode; slot: Slot; from: number; to: number; maxParcels: number }
 
-export const demo = {
+/** Données exactes d'un mois : livraisons de chaque jour par livreur et par magasin. */
+export interface ExactDay { date: string; drivers: Record<string, number>; stores: Record<string, number> }
+interface LocalData { companyName: string; drivers: (Driver & { pattern: DriverPattern })[]; tariffs: Record<string, DemoTariff>; exactDays: ExactDay[] }
+/**
+ * Données exactes, gardées hors de Git dans src/config/local/donnees.json et lues par « npm run dev » seulement.
+ * Le site publié et les tests ne les contiennent jamais.
+ */
+const local: LocalData | undefined = import.meta.env.MODE === 'development'
+  ? Object.values(import.meta.glob<LocalData>('./local/donnees.json', { eager: true, import: 'default' }))[0] : undefined;
+
+const base = {
   appName: 'Pilotage des livraisons',
   companyName: 'Client A',
   /** Couleur principale : boutons, liens. Le dégradé et le violet du graphique sont dans src/index.css. Éviter rouge, orange et vert : ils sont réservés aux statuts. */
@@ -27,7 +37,7 @@ export const demo = {
   defaultDailyTarget: 12,
   /** HYPOTHÈSE à confirmer avec le client : TVA en points de base (2000 = 20 %). */
   defaultVatBp: 2000,
-  /** Payé au livreur par livraison, en centimes. Modifiable dans l'écran « Paye ». */
+  /** Montant de départ payé par livraison, en centimes. Se saisit ensuite pour chaque livreur dans l'écran « Paye ». */
   payPerDeliveryCents: 450,
   invoicePrefix: 'DEMO',
 
@@ -78,7 +88,7 @@ export const demo = {
     { id: 'l8', name: 'Ibrahima Sow', storeId: 'm5', dailyTarget: 12, archived: false, pattern: 'normal' },
     { id: 'l9', name: 'Yanis Amrani', storeId: 'm5', dailyTarget: 12, archived: false, pattern: 'renfort' },
     { id: 'l10', name: 'Nicolas Fabre', storeId: 'm4', dailyTarget: 12, archived: false, pattern: 'renfort' },
-  ] satisfies (Driver & { pattern: DriverPattern })[],
+  ] as (Driver & { pattern: DriverPattern })[],
 
   /**
    * TARIFS D'EXEMPLE (hypothèses), sans lien avec les tarifs réels des enseignes. En centimes hors taxes.
@@ -141,6 +151,8 @@ export const demo = {
     { id: 'v6', name: 'Vélo cargo 3', type: 'velo-cargo', storeId: 'm5', km: 2140 },
   ] satisfies (Omit<Vehicle, 'readings'> & { km: number })[],
 };
+
+export const demo = { ...base, exactDays: undefined as ExactDay[] | undefined, ...local };
 
 export type DemoTariff = Pick<TariffGrid, 'delivery' | 'preparationCents' | 'surchargeBp'>;
 

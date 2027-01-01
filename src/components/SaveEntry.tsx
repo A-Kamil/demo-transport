@@ -16,10 +16,10 @@ export function ConfirmEntry({ lines, onCancel, onConfirm }: { lines: ActivityLi
       footer={<><Button onClick={onCancel}>Annuler</Button><Button variant="primary" onClick={onConfirm}>{conflicts.length ? 'Remplacer les données' : 'Enregistrer quand même'}</Button></>}>
       <div className="space-y-3">
         {conflicts.length > 0 && <>
-          <p>La nouvelle saisie remplacera entièrement ces données. Elle ne s'y ajoutera pas.</p>
+          <p>La nouvelle saisie remplacera entièrement ces données. Elle ne s'y ajoutera pas.{lines.every((l) => !l.storeId) ? ' Les livraisons des magasins ne changent pas.' : lines.every((l) => !l.driverId) ? ' Les livraisons et la paye des livreurs ne changent pas.' : ''}</p>
           <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-2xl border border-line">
             {conflicts.map((c) => (
-              <li key={c.key} className="px-3 py-2"><strong>{formatDate(c.date)}</strong>, {name(state.stores, c.storeId)}, {name(state.drivers, c.driverId)} : {c.deliveries} livraisons</li>
+              <li key={c.key} className="px-3 py-2"><strong>{formatDate(c.date)}</strong>, {[name(state.stores, c.storeId), name(state.drivers, c.driverId)].filter(Boolean).join(', ')} : {c.deliveries} livraison{c.deliveries > 1 && 's'}</li>
             ))}
           </ul>
         </>}

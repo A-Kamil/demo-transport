@@ -5,7 +5,8 @@ import { localToday } from '../domain/dates';
 import { createInitialState, parseSaved } from '../domain/seed';
 import type { DemoState } from '../domain/types';
 
-const KEY = 'demo-transport';
+/** Les données exactes ont leur propre enregistrement, séparé de la démo. */
+const KEY = demo.exactDays ? 'demo-transport-exact' : 'demo-transport';
 export const today = demo.fixedToday ?? localToday();
 
 /** Vrai si une démo enregistrée a dû être abandonnée : l'écran le dit au lieu de perdre les saisies en silence. */

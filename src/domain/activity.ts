@@ -46,20 +46,44 @@ export const targetShare = (s: DayStat, target: number, perDay: Map<string, numb
   return day ? (target * s.deliveries) / day : target;
 };
 
-/** Passer toutes les statistiques du jour, même pour un seul magasin : l'objectif se répartit entre magasins. */
+export interface Mismatch { date: IsoDate; drivers: number; stores: number }
+/** Jours saisis séparément par livreur et par magasin, et dont les deux totaux diffèrent. */
+export function mismatches(stats: Iterable<DayStat>, from: IsoDate, to: IsoDate): Mismatch[] {
+  const days = new Map<string, Mismatch>();
+  for (const s of stats) {
+    if (s.date < from || s.date > to) continue;
+    const d = days.get(s.date) ?? { date: s.date, drivers: 0, stores: 0 };
+    if (s.driverId) d.drivers += s.deliveries;
+    if (s.storeId) d.stores += s.deliveries;
+    days.set(s.date, d);
+  }
+  return [...days.values()].filter((d) => d.drivers !== d.stores).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/**
+ * Livraisons, préparations et chiffre d'affaires viennent des magasins ; le taux d'activité vient des livreurs.
+ * Passer toutes les statistiques du jour, même pour un seul magasin : l'objectif se répartit entre magasins.
+ */
 export function totals(stats: Iterable<DayStat>, drivers: Driver[], from: IsoDate, to: IsoDate, storeId?: string | null): Totals {
   const target = new Map(drivers.map((d) => [d.id, d.dailyTarget]));
   const inPeriod = [...stats].filter((s) => s.date >= from && s.date <= to);
   const perDay = deliveriesPerDay(inPeriod);
   const t = { deliveries: 0, prepared: 0, revenueCents: 0, targets: 0 };
+  let byDrivers = 0;
   for (const s of inPeriod) {
     if (storeId && s.storeId !== storeId) continue;
-    t.deliveries += s.deliveries;
-    t.prepared += s.prepared;
-    t.revenueCents += s.revenueCents;
+    if (s.storeId) {
+      t.deliveries += s.deliveries;
+      t.prepared += s.prepared;
+      t.revenueCents += s.revenueCents;
+    }
+    if (!s.driverId) continue;
+    byDrivers += s.deliveries;
     t.targets += targetShare(s, target.get(s.driverId) ?? 0, perDay);
   }
-  return { ...t, rate: t.targets ? t.deliveries / t.targets : null };
+  // Magasin saisi en partie sans livreur : un taux calculé sur quelques livreurs seulement serait trompeur.
+  if (storeId && byDrivers !== t.deliveries) return { ...t, targets: 0, rate: null };
+  return { ...t, rate: t.targets ? byDrivers / t.targets : null };
 }
 
 export type Level = 'faible' | 'moyen' | 'bon';
@@ -179,7 +203,7 @@ export interface InvoiceToIssue { clientId: string; month: Month }
 export function invoicesToIssue(state: DemoState, today: IsoDate): InvoiceToIssue[] {
   const clientOf = new Map(state.stores.map((s) => [s.id, s.clientId]));
   const found = new Set<string>();
-  for (const l of state.activity) if (monthOf(l.date) < monthOf(today)) found.add(`${monthOf(l.date)}|${clientOf.get(l.storeId)}`);
+  for (const l of state.activity) if (l.storeId && monthOf(l.date) < monthOf(today)) found.add(`${monthOf(l.date)}|${clientOf.get(l.storeId)}`);
   for (const i of state.invoices) if (i.status !== 'brouillon') found.delete(`${i.month}|${i.clientId}`);
   return [...found].sort().map((k) => ({ month: k.slice(0, 7), clientId: k.slice(8) }));
 }
@@ -188,7 +212,7 @@ export function invoicesToIssue(state: DemoState, today: IsoDate): InvoiceToIssu
 export function whatsappReport(state: DemoState, stats: Map<string, DayStat>, date: IsoDate, companyName: string): string {
   const all = totals(stats.values(), state.drivers, date, date);
   const lines = [`Bilan du ${formatDate(date)} - ${companyName}`];
-  if (!all.deliveries && !all.prepared) return `${lines[0]}\nAucune activité saisie.`;
+  if (!all.deliveries && !all.prepared && all.rate === null) return `${lines[0]}\nAucune activité saisie.`;
   lines.push(`${formatInt(all.deliveries)} livraisons, ${formatInt(all.prepared)} préparations`);
   if (all.rate !== null) lines.push(`Activité moyenne : ${ratePercent(all.rate)} %`);
   const perDay = deliveriesPerDay(stats.values());
@@ -197,10 +221,12 @@ export function whatsappReport(state: DemoState, stats: Map<string, DayStat>, da
     if (!own.length) { if (!store.archived) lines.push('', `${store.name} : pas de saisie`); continue; }
     const t = totals(stats.values(), state.drivers, date, date, store.id);
     lines.push('', `${store.name} : ${t.deliveries} livraisons, ${t.prepared} préparations`);
-    for (const s of own) {
-      const d = state.drivers.find((x) => x.id === s.driverId);
-      if (d) lines.push(`- ${d.name} : ${s.deliveries} (${ratePercent((perDay.get(dayKey(s)) ?? 0) / d.dailyTarget)} %)`);
-    }
+  }
+  const active = state.drivers.filter((d) => perDay.has(dayKey({ date, driverId: d.id })));
+  if (active.length) lines.push('', 'Livreurs :');
+  for (const d of active) {
+    const n = perDay.get(dayKey({ date, driverId: d.id }))!;
+    lines.push(`- ${d.name} : ${n} (${ratePercent(n / d.dailyTarget)} %)`);
   }
   return lines.join('\n');
 }

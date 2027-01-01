@@ -7,18 +7,16 @@ import type { ActivityLine } from '../../domain/types';
 import { today, useDemo } from '../../state/store';
 import { Button, CountInput, Field, Notice, Panel } from '../ui';
 
-export function QuickPanel({ initialDate, initialDriverId, onSubmit }: { initialDate: string; initialDriverId: string; onSubmit: (lines: ActivityLine[]) => void }) {
+/** Saisie par magasin : nombre de livraisons par prestation, sans livreur. */
+export function StorePanel({ date, onSubmit }: { date: string; onSubmit: (lines: ActivityLine[]) => void }) {
   const state = useDemo();
   const money = state.profile === 'direction';
   const stores = state.stores.filter((s) => !s.archived);
-  const drivers = state.drivers.filter((d) => !d.archived);
-  const [entry, setEntry] = useState<QuickEntry>(() => {
-    const driver = drivers.find((d) => d.id === initialDriverId);
-    const storeId = stores.some((s) => s.id === driver?.storeId) ? driver!.storeId : '';
-    return { date: initialDate, storeId, driverId: driver?.id ?? '', quantities: {}, prepared: 0 };
-  });
+  const [typed, setEntry] = useState<Omit<QuickEntry, 'date'>>({ storeId: '', driverId: '', quantities: {}, prepared: 0 });
+  /** La date est commune aux deux saisies. */
+  const entry: QuickEntry = { ...typed, date };
   const [error, setError] = useState('');
-  const change = (p: Partial<QuickEntry>) => { setEntry((e) => ({ ...e, ...p })); setError(''); };
+  const change = (p: Partial<typeof typed>) => { setEntry((e) => ({ ...e, ...p })); setError(''); };
 
   const store = stores.find((s) => s.id === entry.storeId);
   const deliveries = Object.values(entry.quantities).reduce((a, b) => a + b, 0);
@@ -33,36 +31,22 @@ export function QuickPanel({ initialDate, initialDriverId, onSubmit }: { initial
   const prep = prices.reduce((a, p) => a + p.prepCents, 0);
   const surcharge = entry.date !== '' && isSurchargeDay(entry.date);
 
+  const existing = store ? state.activity.reduce((a, l) => a + (l.date === date && l.storeId === store.id ? l.deliveries : 0), 0) : 0;
+
   const submit = () => {
     const problem = checkQuick(entry, today) ?? (noTariff ? 'Aucun tarif en vigueur à cette date pour ce magasin.' : null);
     setError(problem ?? '');
     if (!problem) onSubmit(quickToLines(entry));
   };
-  const own = drivers.filter((d) => d.storeId === entry.storeId);
-  const others = drivers.filter((d) => d.storeId !== entry.storeId);
   const option = (d: { id: string; name: string }) => <option key={d.id} value={d.id}>{d.name}</option>;
 
   return (
-    <Panel title="Saisie rapide par tranche">
-      <p className="mb-4 text-muted">Dans ce mode, le détail de chaque commande n'est pas conservé.</p>
-      <div className="grid grid-cols-2 gap-4 max-sm:gap-3 max-sm:*:first:col-span-2 sm:grid-cols-3">
-        <Field label="Date"><input type="date" className="field" max={today} value={entry.date} onChange={(e) => change({ date: e.target.value })} /></Field>
-        <Field label="Magasin">
-          <select className="field" value={entry.storeId} onChange={(e) => {
-            const storeId = e.target.value;
-            change({ storeId, ...keepFor(storeId), driverId: drivers.find((d) => d.id === entry.driverId)?.storeId === storeId ? entry.driverId : '' });
-          }}><option value="">Choisir…</option>{stores.map(option)}</select>
-        </Field>
-        <Field label="Livreur">
-          <select className="field" value={entry.driverId} onChange={(e) => {
-            const d = drivers.find((x) => x.id === e.target.value);
-            change({ driverId: e.target.value, ...(!entry.storeId && d && stores.some((s) => s.id === d.storeId) ? { storeId: d.storeId, ...keepFor(d.storeId) } : {}) });
-          }}>
-            <option value="">Choisir…</option>
-            {own.length ? <><optgroup label="Magasin habituel">{own.map(option)}</optgroup><optgroup label="Autres livreurs">{others.map(option)}</optgroup></> : drivers.map(option)}
-          </select>
-        </Field>
-      </div>
+    <Panel title="Magasins">
+      <p className="mb-4 text-muted">Le nombre de livraisons de chaque prestation. Sert au chiffre d'affaires et aux factures.</p>
+      <div className="max-w-sm"><Field label="Magasin">
+        <select className="field" value={entry.storeId} onChange={(e) => change({ storeId: e.target.value, ...keepFor(e.target.value) })}><option value="">Choisir…</option>{stores.map(option)}</select>
+      </Field></div>
+      {existing > 0 && <p className="mt-2 text-sm text-muted">Déjà enregistré ce jour-là : {formatInt(existing)} livraison{existing > 1 && 's'}. Une nouvelle saisie les remplace.</p>}
 
       <div className="mt-5 grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div>
@@ -102,7 +86,7 @@ export function QuickPanel({ initialDate, initialDriverId, onSubmit }: { initial
       {/* Au téléphone, le total et l'enregistrement restent visibles au-dessus du menu pendant la saisie. */}
       <div className="mt-5 flex flex-wrap items-center gap-2 max-sm:sticky max-sm:bottom-(--menu-bas) max-sm:-mx-4 max-sm:-mb-4 max-sm:rounded-b-3xl max-sm:border-t max-sm:border-line max-sm:bg-white max-sm:px-4 max-sm:py-3">
         <p className="mr-auto leading-tight sm:hidden" aria-hidden="true"><span className="block font-semibold">{formatInt(deliveries)} livraison{deliveries > 1 && 's'}</span>{money && store && <span className="text-muted">{formatCents(total)} HT</span>}</p>
-        <Button variant="primary" onClick={submit}>Enregistrer<span className="max-sm:sr-only"> la saisie</span></Button>
+        <Button variant="primary" onClick={submit}>Enregistrer<span className="max-sm:sr-only"> le magasin</span></Button>
         <Button className="max-sm:hidden" onClick={() => change({ quantities: {}, prepared: 0 })}>Vider le tableau</Button>
       </div>
     </Panel>

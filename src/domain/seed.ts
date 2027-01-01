@@ -3,6 +3,7 @@ import { addDays, addMonths, diffDays, holidayName, monthOf, monthStart, range, 
 import { IMPORT_COLUMNS, type Cell } from './importer';
 import { buildInvoiceLines, createDraft, issueInvoice, payInvoice } from './invoices';
 import { bandOf, classOf, MODES, OFF_GRID, SLOTS } from './pricing';
+import { splitDay } from './split';
 import type { ActivityLine, DemoState, IsoDate, Mode, Shift, Slot, Store } from './types';
 
 export const STATE_VERSION = 5;
@@ -80,7 +81,9 @@ function storeCounts(date: IsoDate, stores: typeof demo.stores): Map<string, num
 function dayOrders(date: IsoDate, today: IsoDate, drivers: DemoDriver[], stores = demo.stores): Order[] {
   const load = new Map(drivers.map((d) => [d.id, 0]));
   const orders: Order[] = [];
-  const counts = storeCounts(date, stores);
+  const exact = demo.exactDays?.find((d) => d.date === date);
+  const plan = exact && splitDay(exact.drivers, exact.stores, (id) => demo.drivers.find((d) => d.id === id)?.storeId);
+  const counts = plan ? new Map(stores.map((s) => [s.id, plan.get(s.id)?.length ?? 0])) : storeCounts(date, stores);
   const give = (team: DemoDriver[], count: number) => {
     const cost = (d: DemoDriver) => (load.get(d.id)! + count) / capacity(d, date, today);
     const best = team.reduce((a, b) => (cost(b) < cost(a) ? b : a));
@@ -97,7 +100,8 @@ function dayOrders(date: IsoDate, today: IsoDate, drivers: DemoDriver[], stores 
     const batch = own.length ? 1 : 7;
     let driver: DemoDriver | null = null;
     for (let i = 0; i < count; i++) {
-      if (!driver || i % batch === 0) driver = give(own.length ? own : drivers, Math.min(batch, count - i));
+      if (plan) driver = demo.drivers.find((d) => d.id === plan.get(store.id)![i])!;
+      else if (!driver || i % batch === 0) driver = give(own.length ? own : drivers, Math.min(batch, count - i));
       const { mode, slot, distanceM, parcels } = drawOrder(demo.mixes[store.clientId], r);
       const orderNo = `C${date.slice(2).replace(/-/g, '')}-${store.id.slice(1)}${String(i + 1).padStart(2, '0')}`;
       orders.push({ mode, slot, line: {
@@ -122,6 +126,8 @@ export function workedSunday(today: IsoDate): IsoDate {
 const SUNDAY_STORES = ['m4', 'm5'];
 
 function seedActivity(today: IsoDate): ActivityLine[] {
+  // Données exactes : rien d'autre que les jours du fichier.
+  if (demo.exactDays) return demo.exactDays.filter((d) => d.date < today).flatMap((d) => dayOrders(d.date, today, demo.drivers).map((o) => o.line));
   const days = range(addDays(today, -demo.historyDays), addDays(today, -1));
   const sunday = workedSunday(today);
   const workdays = days.filter((d) => weekday(d) !== 6 && !holidayName(d));
@@ -148,6 +154,11 @@ function seedActivity(today: IsoDate): ActivityLine[] {
 function seedShifts(today: IsoDate): Shift[] {
   const monday = weekStart(today);
   const shifts: Shift[] = [];
+  // Données exactes : un créneau par jour réellement travaillé. Les heures sont une hypothèse.
+  if (demo.exactDays) {
+    return demo.exactDays.filter((d) => d.date < today).flatMap(({ date, drivers }) => demo.drivers.filter((d) => drivers[d.id]).map((d) =>
+      ({ id: `p-${date}-${d.id}`, date, storeId: d.storeId, driverId: d.id, ...demo.openingHours })));
+  }
   for (const date of range(weekStart(addDays(today, -demo.historyDays)), addDays(monday, 13))) {
     if (weekday(date) === 6) continue;
     const perStore = new Map<string, number>();
@@ -185,6 +196,8 @@ export function createInitialState(today: IsoDate): DemoState {
       ...v, readings: [{ date: addDays(today, -21), km: km - (v.type === 'velo-cargo' ? 160 : 940) }, { date: addDays(today, -7), km }],
     })),
   };
+  // Données exactes : aucune facture inventée, elles restent à émettre.
+  if (demo.exactDays) return state;
   // Mois terminés : tout est payé, sauf le dernier (une facture émise, une à émettre).
   const lastMonth = addMonths(monthOf(today), -1);
   for (let m = monthOf(historyStart); m <= lastMonth; m = addMonths(m, 1)) {

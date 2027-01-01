@@ -83,7 +83,7 @@ export default function App() {
       <header className="flex flex-wrap items-center justify-between gap-x-3 px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 text-white lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:flex-nowrap lg:items-stretch lg:justify-start lg:overflow-y-auto lg:pt-5 lg:pb-3 print:hidden">
         <div className="min-w-0 px-1 lg:px-3 lg:pb-5">
           <p className="font-title text-2xl leading-none font-extrabold tracking-tight">{demo.companyName}</p>
-          <p className="mt-1 text-[13px]"><span className="max-lg:hidden">{demo.appName}<br /></span>Données fictives</p>
+          <p className="mt-1 text-[13px]"><span className="max-lg:hidden">{demo.appName}<br /></span>{demo.exactDays ? 'Données du fichier, usage local' : 'Données fictives'}</p>
         </div>
         <nav aria-label="Écrans" className="-mr-3 shrink-0 max-lg:hidden">
           <ul className="flex flex-col gap-0.5">

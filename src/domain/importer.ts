@@ -1,6 +1,5 @@
-import { statKey } from './activity';
 import { formatDate, makeDate } from './dates';
-import { manualPrices, withManualPrice } from './entry';
+import { manualPrices, replacedSide, withManualPrice } from './entry';
 import { bandOf, classOf, gridAt, MODES, priceLine, SLOTS, type Price } from './pricing';
 import type { ActivityLine, DemoState, IsoDate, Mode, Slot } from './types';
 
@@ -94,12 +93,12 @@ function rejectAlreadySaved(out: ImportResult, state: Pick<DemoState, 'drivers' 
   const saved = state.activity.filter((l) => l.orderNo && wanted.has(`${l.storeId}|${l.orderNo}`));
   // Refuser une ligne peut vider une journée, qui n'est alors plus remplacée : on recommence jusqu'à stabilité.
   for (let changed = true; changed; ) {
-    const replaced = new Set(out.valid.map((v) => statKey(v.line.date, v.line.storeId, v.line.driverId)));
-    const elsewhere = new Map(saved.filter((l) => !replaced.has(statKey(l.date, l.storeId, l.driverId))).map((l) => [`${l.storeId}|${l.orderNo}`, l]));
+    const sideOf = replacedSide(out.valid.map((v) => v.line));
+    const elsewhere = new Map(saved.filter((l) => !sideOf(l)).map((l) => [`${l.storeId}|${l.orderNo}`, l]));
     const before = out.valid.length;
     out.valid = out.valid.filter((v) => {
       const old = elsewhere.get(`${v.line.storeId}|${v.line.orderNo}`);
-      if (old) out.errors.push({ row: v.row, reasons: [`Commande « ${old.orderNo} » déjà enregistrée le ${formatDate(old.date)} pour ${state.drivers.find((d) => d.id === old.driverId)?.name}. Si c'était une erreur, supprimez d'abord cette saisie dans le bilan du jour`] });
+      if (old) out.errors.push({ row: v.row, reasons: [`Commande « ${old.orderNo} » déjà enregistrée le ${formatDate(old.date)} pour ${state.drivers.find((d) => d.id === old.driverId)?.name ?? 'ce magasin'}. Si c'était une erreur, supprimez d'abord cette saisie dans le bilan du jour`] });
       return !old;
     });
     changed = out.valid.length !== before;

@@ -27,7 +27,15 @@ export interface Store {
   hours: (OpeningHours | null)[];
   inventory: { bacs: number; rolls: number; velos: number };
 }
-export interface Driver { id: string; name: string; storeId: string; dailyTarget: number; archived: boolean }
+export interface Driver {
+  id: string;
+  name: string;
+  storeId: string;
+  dailyTarget: number;
+  archived: boolean;
+  /** Payé à ce livreur pour chaque livraison. Absent : montant de départ. */
+  payPerDeliveryCents?: Cents;
+}
 
 export interface TariffGrid {
   id: string;
@@ -43,7 +51,9 @@ export interface TariffGrid {
 export interface ActivityLine {
   id: string;
   date: IsoDate;
+  /** Vide : livraisons saisies pour un livreur, sans magasin. Comptent pour la paye, pas pour le chiffre d'affaires. */
   storeId: string;
+  /** Vide : livraisons saisies pour un magasin, sans livreur. Comptent pour le chiffre d'affaires, pas pour la paye. */
   driverId: string;
   origin: 'import' | 'saisie';
   /** Import seulement. */
@@ -110,7 +120,7 @@ export interface DemoState {
   stores: Store[];
   drivers: Driver[];
   grids: TariffGrid[];
-  /** Payé au livreur pour chaque livraison, la même somme pour toutes. */
+  /** Montant de départ par livraison, pour un livreur dont le montant n'a pas été saisi. */
   payPerDeliveryCents: Cents;
   activity: ActivityLine[];
   invoices: Invoice[];

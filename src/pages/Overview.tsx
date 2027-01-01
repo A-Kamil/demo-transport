@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { RevenueChart } from '../components/RevenueChart';
 import { Badge, Button, buttonClass, DateStepper, PageHeader, Panel, RateBadge, Segmented } from '../components/ui';
 import {
-  buildSeries, comparison, invoicesToIssue, lastActualDate, entriesToDo, periodOf, ratePercent, shiftAnchor, totals, unpricedLines, type Granularity,
+  buildSeries, comparison, invoicesToIssue, lastActualDate, entriesToDo, mismatches, periodOf, ratePercent, shiftAnchor, totals, unpricedLines, type Granularity,
 } from '../domain/activity';
 import { addDays, formatDate, formatLong, formatMonth, monthOf } from '../domain/dates';
 import { invoicesToCorrect } from '../domain/invoices';
@@ -46,6 +46,7 @@ export default function Overview() {
 
   const { today: due, forgotten: missing } = entriesToDo(state, stats, today);
   const todo = due.length;
+  const gaps = mismatches(all, addDays(today, -31), today);
   const unpriced = unpricedLines(state);
   const toIssue = invoicesToIssue(state, today);
   const toCorrect = useMemo(() => invoicesToCorrect(state), [state]);
@@ -93,11 +94,11 @@ export default function Overview() {
               <Panel key={s.id}>
                 <h2 className="text-lg font-semibold">{s.name}</h2>
                 <p className="text-sm text-muted">{state.brands.find((b) => b.id === s.brandId)?.name}, payé par {clientName(s.clientId)}</p>
-                {t.rate === null ? <p className="mt-4 text-muted">Aucune saisie sur cette période.</p> : <div className="max-md:grid max-md:grid-flow-col max-md:grid-cols-2 max-md:grid-rows-[auto_auto] max-md:items-center max-md:gap-x-3">
+                {!t.deliveries ? <p className="mt-4 text-muted">Aucune saisie sur cette période.</p> : <div className="max-md:grid max-md:grid-flow-col max-md:grid-cols-2 max-md:grid-rows-[auto_auto] max-md:items-center max-md:gap-x-3">
                   <p className="mt-3 figure">{formatInt(t.deliveries)} <span className="text-sm font-normal tracking-normal text-muted">livraison{t.deliveries > 1 && 's'}</span></p>
                   <p className="text-sm"><Delta now={t.deliveries} before={p.deliveries} /></p>
                   <p className="mt-2 text-xl font-semibold max-md:mt-3">{formatCents(t.revenueCents)} <span className="text-sm font-normal text-muted">HT</span></p>
-                  <p className="mt-3 max-md:mt-1"><RateBadge rate={t.rate} /></p>
+                  {t.rate !== null && <p className="mt-3 max-md:mt-1"><RateBadge rate={t.rate} /></p>}
                 </div>}
               </Panel>
             );
@@ -114,7 +115,7 @@ export default function Overview() {
       </div>
 
       <Panel title="À traiter" className="self-start border-0 bg-page! max-xl:order-1 max-xl:w-full">
-        {!todo && !missing.length && !unpriced.length && !toIssue.length && !toCorrect.length ? <p className="text-muted">Tout est à jour.</p> : (
+        {!todo && !missing.length && !gaps.length && !unpriced.length && !toIssue.length && !toCorrect.length ? <p className="text-muted">Tout est à jour.</p> : (
           <div className="space-y-5">
             {todo > 0 && <div>
               <p className="font-semibold">Aujourd'hui : {todo} livreur{todo > 1 && 's'} à saisir</p>
@@ -125,6 +126,12 @@ export default function Overview() {
               <ul className="mt-2 space-y-1 text-sm">{(showAll ? missing : missing.slice(0, 5)).map((m) => (
                 <li key={m.date + m.driver.id}><Link className="text-primary underline underline-offset-4 max-lg:inline-flex max-lg:min-h-11 max-lg:items-center" to={`/saisie?mode=tranche&date=${m.date}&livreur=${m.driver.id}`}>{formatDate(m.date)}, {m.driver.name}</Link></li>))}</ul>
               {!showAll && missing.length > 5 && <Button variant="quiet" className="px-0" onClick={() => setShowAll(true)}>Voir les {missing.length} saisies manquantes</Button>}
+            </div>}
+            {gaps.length > 0 && <div>
+              <p className="font-semibold"><Badge tone="warn" dot={false}>{gaps.length}</Badge> jour{gaps.length > 1 && 's'} à vérifier</p>
+              <p className="mt-1 text-sm text-muted">Livreurs et magasins n'ont pas le même total.</p>
+              <ul className="mt-2 space-y-1 text-sm">{gaps.slice(0, 5).map((g) => (
+                <li key={g.date}><Link className="text-primary underline underline-offset-4 max-lg:inline-flex max-lg:min-h-11 max-lg:items-center" to={`/bilan?date=${g.date}`}>{formatDate(g.date)} : {g.drivers} et {g.stores}</Link></li>))}</ul>
             </div>}
             {unpriced.length > 0 && <div>
               <p className="font-semibold"><Badge tone="warn" dot={false}>{unpriced.length}</Badge> hors grille, prix à saisir</p>
