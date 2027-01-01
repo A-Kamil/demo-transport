@@ -2,7 +2,7 @@
 
 Démo front uniquement : aucun serveur, aucune connexion. Tout reste dans le navigateur.
 
-**Démonstration.** Les noms des livreurs et de la société sont inventés. Le mode, la distance et les bacs de chaque commande sont générés.
+**Démonstration.** Les livreurs sont des personnes fictives. Le mode, la distance et les bacs de chaque commande sont générés.
 
 ```bash
 npm install
@@ -41,8 +41,7 @@ npm run build    # contrôle des types, puis version à héberger dans dist/
 
 ## Données affichées
 
-- **Site publié** : `src/config/publie.json` (livraisons par jour, par livreur et par magasin, tarifs), avec des noms inventés.
-- **En local** : `npm run dev` lit en plus `src/config/local/donnees.json` s'il existe. Ce fichier est ignoré par Git. Ne jamais l'ajouter au dépôt : il est public.
+- **Site publié et `npm run dev`** : `src/config/publie.json` (livreurs fictifs, livraisons par jour, par livreur et par magasin, tarifs).
 - **Tests** : valeurs de `src/config/demo.ts`.
 
 ## Téléphone et tablette

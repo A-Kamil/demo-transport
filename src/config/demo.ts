@@ -1,7 +1,7 @@
 /**
  * Seul fichier à modifier pour personnaliser la démo.
  * Les livraisons, magasins et tarifs affichés viennent de publie.json, qui remplace les valeurs ci-dessous. Les tests, eux, utilisent celles d'ici.
- * Ne jamais mettre un vrai nom de personne dans ces deux fichiers : le site est public.
+ * Les livreurs sont des personnes fictives. Ne jamais mettre un vrai nom dans ces deux fichiers : le site est public.
  * Après une modification, cliquer sur « Réinitialiser la démo » dans l'interface.
  */
 import publie from './publie.json';
@@ -14,14 +14,8 @@ export interface OrderMix { share: number; mode: Mode; slot: Slot; from: number;
 
 /** Données exactes d'un mois : livraisons de chaque jour par livreur et par magasin. */
 export interface ExactDay { date: string; drivers: Record<string, number>; stores: Record<string, number> }
-interface LocalData { companyName: string; drivers: (Driver & { pattern: DriverPattern })[]; tariffs: Record<string, DemoTariff>; exactDays: ExactDay[] }
-/**
- * Mêmes données avec les vrais noms, gardées hors de Git dans src/config/local/donnees.json et lues par « npm run dev » seulement.
- * Le site publié et les tests ne les contiennent jamais.
- */
-const local: LocalData | undefined = import.meta.env.MODE === 'development'
-  ? Object.values(import.meta.glob<LocalData>('./local/donnees.json', { eager: true, import: 'default' }))[0] : undefined;
-
+/** Contenu de publie.json. */
+interface PublishedData { companyName: string; drivers: (Driver & { pattern: DriverPattern })[]; tariffs: Record<string, DemoTariff>; exactDays: ExactDay[] }
 const base = {
   appName: 'Pilotage des livraisons',
   companyName: 'Client A',
@@ -154,7 +148,7 @@ const base = {
 };
 
 export const demo = { ...base, exactDays: undefined as ExactDay[] | undefined,
-  ...(import.meta.env.MODE === 'test' ? {} : (publie as unknown as LocalData)), ...local, isLocal: local !== undefined };
+  ...(import.meta.env.MODE === 'test' ? {} : (publie as unknown as PublishedData)) };
 
 export type DemoTariff = Pick<TariffGrid, 'delivery' | 'preparationCents' | 'surchargeBp'>;
 
